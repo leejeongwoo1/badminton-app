@@ -11,6 +11,8 @@ import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.gym.CourtRepository;
 import io.github.leejeongwoo1.badminton.gym.GymRepository;
 import io.github.leejeongwoo1.badminton.matching.MatchingRequestedEvent;
+import io.github.leejeongwoo1.badminton.push.PushEvent;
+import io.github.leejeongwoo1.badminton.push.PushType;
 import io.github.leejeongwoo1.badminton.queue.QueueEntryRepository;
 import io.github.leejeongwoo1.badminton.user.User;
 import io.github.leejeongwoo1.badminton.user.UserRepository;
@@ -94,7 +96,7 @@ public class GameResultService {
 
         Instant endedAt = game.getEndedAt();
         if (status == GameStatus.IN_PROGRESS) {
-            endGame(game, now);
+            endGame(game, userId, now);
             status = GameStatus.COLLECTING_SCORES;
             endedAt = now;
         }
@@ -155,7 +157,7 @@ public class GameResultService {
             }
             if (status == GameStatus.COLLECTING_SCORES) {
                 gameRepository.transition(game.getId(), EnumSet.of(GameStatus.COLLECTING_SCORES), GameStatus.DISPUTED);
-                log.info("점수 불일치 gameId={}", game.getId());   // TODO(FCM): 입력자에게 SCORE_MISMATCH 푸시
+                notifyMismatch(game.getId(), submissions);
                 return GameStatus.DISPUTED;
             }
         }
@@ -215,7 +217,8 @@ public class GameResultService {
         queueEntryRepository.returnToWaiting(gameId);
         checkInRepository.changeStatusOfUsers(others, CheckInStatus.PLAYING, CheckInStatus.QUEUED);
 
-        log.info("불참 신고로 게임 폐기 gameId={} noShows={}", gameId, noShows);   // TODO(FCM): GAME_CANCELLED 푸시
+        log.info("불참 신고로 게임 폐기 gameId={} noShows={}", gameId, noShows);
+        events.publishEvent(PushEvent.of(others, PushType.GAME_CANCELLED, "참가자 불참으로 다시 매칭할게요", gameId));
         events.publishEvent(new MatchingRequestedEvent(gymId));   // 코트 반납 + 대기자 복귀 → 다시 매칭
     }
 
@@ -239,7 +242,7 @@ public class GameResultService {
             confirm(game, submissions.get(0), now);
         } else {
             gameRepository.transition(gameId, EnumSet.of(GameStatus.COLLECTING_SCORES), GameStatus.DISPUTED);
-            log.info("점수 불일치 gameId={}", gameId);   // TODO(FCM): 입력자에게 SCORE_MISMATCH 푸시
+            notifyMismatch(gameId, submissions);
         }
         releaseAwaitingPlayers(gameId);
     }
@@ -281,12 +284,20 @@ public class GameResultService {
     // ------------------------------------------------------------------
 
     /** 게임 종료: COLLECTING_SCORES, 코트 반납, 참가자 PLAYING → AWAITING_RESULT, 대기 게임에 코트 배정 요청 */
-    private void endGame(Game game, Instant now) {
+    private void endGame(Game game, Long submitterId, Instant now) {
         gameRepository.end(game.getId(), now);
         courtRepository.release(game.getCourtId());
         checkInRepository.changeStatusOfUsers(playerIds(game.getId()), CheckInStatus.PLAYING, CheckInStatus.AWAITING_RESULT);
         log.info("게임 종료(첫 점수 제출) gameId={} courtId={}", game.getId(), game.getCourtId());
         events.publishEvent(new MatchingRequestedEvent(game.getGymId()));
+        List<Long> notYet = playerIds(game.getId()).stream().filter(u -> !u.equals(submitterId)).toList();
+        events.publishEvent(PushEvent.of(notYet, PushType.SCORE_REQUEST, "점수를 확인해주세요 (10분)", game.getId()));
+    }
+
+    private void notifyMismatch(Long gameId, List<ScoreSubmission> submissions) {
+        log.info("점수 불일치 gameId={}", gameId);
+        events.publishEvent(PushEvent.of(submissions.stream().map(ScoreSubmission::getUserId).toList(),
+                PushType.SCORE_MISMATCH, "입력한 점수가 서로 달라요 (10분 안에 수정)", gameId));
     }
 
     /** 결과 확정 + MMR 반영 (같은 팀은 같은 변화량, 두 팀 합은 0) */
@@ -306,10 +317,20 @@ public class GameResultService {
             int after = before + (player.getTeam() == Team.A ? deltaA : -deltaA);
             userRepository.updateMmr(player.getUserId(), after);
             gamePlayerRepository.recordMmr(game.getId(), player.getUserId(), before, after);
+            events.publishEvent(PushEvent.of(List.of(player.getUserId()), PushType.RESULT_CONFIRMED,
+                    resultMessage(player.getTeam(), score, after - before), game.getId()));
         }
         releaseAwaitingPlayers(game.getId());
         log.info("결과 확정 gameId={} {}:{} 팀A MMR {}{}", game.getId(), score.getTeamAScore(), score.getTeamBScore(),
-                deltaA >= 0 ? "+" : "", deltaA);   // TODO(FCM): RESULT_CONFIRMED 푸시
+                deltaA >= 0 ? "+" : "", deltaA);
+    }
+
+    /** 내 팀 기준 결과 문구: "21:18 승리! MMR +16" / "18:21 패배 MMR -16" */
+    static String resultMessage(Team team, ScoreSubmission score, int delta) {
+        int mine = team == Team.A ? score.getTeamAScore() : score.getTeamBScore();
+        int theirs = team == Team.A ? score.getTeamBScore() : score.getTeamAScore();
+        String mmr = "MMR " + (delta >= 0 ? "+" : "") + delta;
+        return mine > theirs ? mine + ":" + theirs + " 승리! " + mmr : mine + ":" + theirs + " 패배 " + mmr;
     }
 
     private static double average(List<GamePlayer> players, Map<Long, User> users, Team team) {

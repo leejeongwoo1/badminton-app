@@ -15,11 +15,14 @@ import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.gym.Court;
 import io.github.leejeongwoo1.badminton.gym.CourtRepository;
 import io.github.leejeongwoo1.badminton.gym.GymRepository;
+import io.github.leejeongwoo1.badminton.push.PushEvent;
+import io.github.leejeongwoo1.badminton.push.PushType;
 import io.github.leejeongwoo1.badminton.queue.QueueEntry;
 import io.github.leejeongwoo1.badminton.queue.QueueEntryRepository;
 import io.github.leejeongwoo1.badminton.queue.QueueEntryStatus;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -106,9 +109,16 @@ public class MatchingService {
         if (match.isEmpty()) {
             return false;
         }
-        createGame(gymId, match.get(), now);
-        assignCourts(gymId, now);
+        Long gameId = createGame(gymId, match.get(), now);
+        if (!assignCourts(gymId, now).contains(gameId)) {
+            events.publishEvent(PushEvent.of(playerUserIds(gameId), PushType.MATCHED_WAITING_COURT,
+                    "매칭됐어요! 코트가 비면 알려드릴게요", gameId));
+        }
         return true;
+    }
+
+    private List<Long> playerUserIds(Long gameId) {
+        return gamePlayerRepository.findByGameId(gameId).stream().map(GamePlayer::getUserId).toList();
     }
 
     private List<MatchCandidate> loadCandidates(Long gymId) {
@@ -127,7 +137,7 @@ public class MatchingService {
     }
 
     /** 매칭 성사: 게임(WAITING_COURT) + 참가자 저장, 대기열 4건 MATCHED, 체크인 4건 MATCHED */
-    private void createGame(Long gymId, Match match, Instant now) {
+    private Long createGame(Long gymId, Match match, Instant now) {
         Game game = gameRepository.saveAndFlush(Game.create(gymId, match.mode(), now));
         match.teamA().forEach(p -> gamePlayerRepository.save(GamePlayer.create(game.getId(), p.userId(), Team.A)));
         match.teamB().forEach(p -> gamePlayerRepository.save(GamePlayer.create(game.getId(), p.userId(), Team.B)));
@@ -144,13 +154,15 @@ public class MatchingService {
             throw new MatchConflictException("체크인 " + checkIns + "/" + players.size() + "건만 매칭됨");
         }
         log.info("매칭 성사 gymId={} gameId={} mode={}", gymId, game.getId(), match.mode());
+        return game.getId();
     }
 
-    /** 코트를 기다리는 게임을 먼저 매칭된 순서대로 빈 코트(번호 순)에 배정 = 게임 시작 */
-    private void assignCourts(Long gymId, Instant now) {
+    /** 코트를 기다리는 게임을 먼저 매칭된 순서대로 빈 코트(번호 순)에 배정 = 게임 시작. 시작된 게임 번호를 돌려준다 */
+    private List<Long> assignCourts(Long gymId, Instant now) {
+        List<Long> started = new ArrayList<>();
         List<Game> waiting = gameRepository.findByGymIdAndStatusOrderByMatchedAtAscIdAsc(gymId, GameStatus.WAITING_COURT);
         if (waiting.isEmpty()) {
-            return;
+            return started;
         }
         List<Court> free = courtRepository.findAvailable(gymId);
         for (int i = 0; i < Math.min(waiting.size(), free.size()); i++) {
@@ -167,7 +179,11 @@ public class MatchingService {
                 throw new MatchConflictException("게임 시작 인원 불일치 gameId=" + gameId);
             }
             log.info("게임 시작 gymId={} gameId={} courtId={}", gymId, gameId, courtId);
+            events.publishEvent(PushEvent.of(playerUserIds(gameId), PushType.COURT_ASSIGNED,
+                    free.get(i).getCourtNumber() + "번 코트에서 바로 게임 시작!", gameId));
+            started.add(gameId);
         }
+        return started;
     }
 
     /**
@@ -195,6 +211,8 @@ public class MatchingService {
         queueEntryRepository.returnToWaiting(gameId);
         checkInRepository.changeStatus(others, CheckInStatus.MATCHED, CheckInStatus.QUEUED);
         log.info("게임 해체 gymId={} gameId={} (체크아웃 checkInId={})", checkIn.getGymId(), gameId, checkIn.getId());
+        List<Long> remaining = playerUserIds(gameId).stream().filter(u -> !u.equals(checkIn.getUserId())).toList();
+        events.publishEvent(PushEvent.of(remaining, PushType.GAME_CANCELLED, "참가자가 나가서 다시 매칭할게요", gameId));
 
         events.publishEvent(new MatchingRequestedEvent(checkIn.getGymId()));
     }

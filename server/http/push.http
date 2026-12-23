@@ -1,0 +1,7 @@
+### 푸시 토큰 등록 → 204 (먼저 auth.http 로그인. 실제 앱에서는 FCM이 준 토큰)
+### FCM 키가 없으면 서버는 실제로 보내지 않고 로그에 "[푸시 미발송: FCM 키 없음]"으로 남긴다
+PUT http://localhost:8080/api/v1/users/me/push-token
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{ "fcmToken": "test-device-token-1234" }

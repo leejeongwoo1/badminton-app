@@ -1,10 +1,12 @@
 package io.github.leejeongwoo1.badminton.checkin;
 
+import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -28,19 +30,26 @@ public interface CheckInRepository extends JpaRepository<CheckIn, Long> {
                  @Param("checkedOut") CheckInStatus checkedOut,
                  @Param("now") Instant now);
 
-    /** 마지막 활동이 threshold보다 오래된 진행 중 체크인을 한꺼번에 체크아웃 */
+    /**
+     * 마지막 활동이 threshold보다 오래된 진행 중 체크인을 잠그면서 조회 (SELECT ... FOR UPDATE).
+     * 잠근 행은 트랜잭션이 끝날 때까지 다른 요청이 바꿀 수 없으므로, 이어서 이 행들만 체크아웃하면 된다.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            select c from CheckIn c
+             where c.checkedOutAt is null and c.status in :statuses and c.lastActiveAt < :threshold
+            """)
+    List<CheckIn> lockInactive(@Param("statuses") Collection<CheckInStatus> statuses,
+                               @Param("threshold") Instant threshold);
+
+    /** 지정한 체크인들을 체크아웃 (lockInactive로 잠근 뒤에 사용) */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update CheckIn c
-               set c.status = :checkedOut, c.checkedOutAt = :now
-             where c.checkedOutAt is null
-               and c.status in :allowed
-               and c.lastActiveAt < :threshold
+               set c.status = io.github.leejeongwoo1.badminton.checkin.CheckInStatus.CHECKED_OUT, c.checkedOutAt = :now
+             where c.id in :ids and c.checkedOutAt is null
             """)
-    int checkOutInactive(@Param("allowed") Collection<CheckInStatus> allowed,
-                         @Param("checkedOut") CheckInStatus checkedOut,
-                         @Param("threshold") Instant threshold,
-                         @Param("now") Instant now);
+    int checkOutAll(@Param("ids") Collection<Long> ids, @Param("now") Instant now);
 
     /** 매칭 시작: RESTING → QUEUED, 마지막 활동 갱신 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

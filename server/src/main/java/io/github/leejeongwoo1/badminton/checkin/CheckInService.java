@@ -7,6 +7,8 @@ import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.gym.Gym;
 import io.github.leejeongwoo1.badminton.gym.GymRepository;
 import io.github.leejeongwoo1.badminton.matching.MatchingService;
+import io.github.leejeongwoo1.badminton.push.PushEvent;
+import io.github.leejeongwoo1.badminton.push.PushType;
 import io.github.leejeongwoo1.badminton.queue.QueueService;
 import io.github.leejeongwoo1.badminton.user.UserRepository;
 import java.time.Clock;
@@ -17,6 +19,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,7 +50,10 @@ public class CheckInService {
     private final MatchingService matchingService;
     private final GymRepository gymRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
+
+    private static final String AUTO_CHECKOUT_MESSAGE = "90분 동안 활동이 없어 체크아웃됐어요";
 
     /** 체크인: 운영 시간 + 반경 안 + 진행 중인 체크인 없음 */
     @Transactional
@@ -123,8 +129,21 @@ public class CheckInService {
      */
     @Transactional
     public int checkOutInactive(Instant now) {
-        return checkInRepository.checkOutInactive(
-                SIMPLE_CHECKOUT, CheckInStatus.CHECKED_OUT, now.minus(INACTIVE_LIMIT), now);
+        List<CheckIn> inactive = checkInRepository.lockInactive(SIMPLE_CHECKOUT, now.minus(INACTIVE_LIMIT));
+        if (inactive.isEmpty()) {
+            return 0;
+        }
+        int count = checkInRepository.checkOutAll(inactive.stream().map(CheckIn::getId).toList(), now);
+        events.publishEvent(PushEvent.of(inactive.stream().map(CheckIn::getUserId).toList(),
+                PushType.AUTO_CHECKED_OUT, AUTO_CHECKOUT_MESSAGE, null));
+        return count;
+    }
+
+    /** 대기 중·코트 대기 중 사용자의 자동 체크아웃 (대기열 취소·게임 해체 포함) + 알림 */
+    @Transactional
+    public void autoCheckOut(Long userId) {
+        checkOut(userId);
+        events.publishEvent(PushEvent.of(List.of(userId), PushType.AUTO_CHECKED_OUT, AUTO_CHECKOUT_MESSAGE, null));
     }
 
     /** 마지막 활동 후 90분이 지난 매칭 대기(QUEUED)·코트 대기(MATCHED) 사용자 */

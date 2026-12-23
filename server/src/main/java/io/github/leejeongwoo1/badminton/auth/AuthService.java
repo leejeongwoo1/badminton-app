@@ -5,6 +5,7 @@ import io.github.leejeongwoo1.badminton.auth.dto.TokenResponse;
 import io.github.leejeongwoo1.badminton.global.error.BusinessException;
 import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.global.security.JwtProperties;
+import io.github.leejeongwoo1.badminton.push.PushTokenService;
 import io.github.leejeongwoo1.badminton.user.User;
 import io.github.leejeongwoo1.badminton.user.UserRepository;
 import java.time.Clock;
@@ -28,6 +29,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final AccessTokenIssuer accessTokenIssuer;
     private final JwtProperties jwtProperties;
+    private final PushTokenService pushTokenService;
     private final Clock clock;
 
     @Transactional
@@ -42,6 +44,8 @@ public class AuthService {
         // 이전 기기의 refresh 토큰은 여기서 덮어써져 더 이상 쓸 수 없다
         refreshTokenRepository.upsert(user.getId(), RefreshTokenGenerator.hash(refreshToken),
                 now.plus(jwtProperties.refreshTokenTtl()), now);
+        // 이전 기기로 푸시가 가지 않게 토큰도 지운다 (새 기기가 앱 실행 시 PUT /users/me/push-token으로 등록)
+        pushTokenService.remove(user.getId());
         return new TokenResponse(accessTokenIssuer.issue(user.getId()), refreshToken);
     }
 
@@ -67,5 +71,6 @@ public class AuthService {
     @Transactional
     public void logout(Long userId) {
         refreshTokenRepository.deleteByUserId(userId);
+        pushTokenService.remove(userId);
     }
 }
