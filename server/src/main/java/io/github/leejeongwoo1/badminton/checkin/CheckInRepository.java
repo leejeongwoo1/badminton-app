@@ -2,6 +2,7 @@ package io.github.leejeongwoo1.badminton.checkin;
 
 import java.time.Instant;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -40,4 +41,37 @@ public interface CheckInRepository extends JpaRepository<CheckIn, Long> {
                          @Param("checkedOut") CheckInStatus checkedOut,
                          @Param("threshold") Instant threshold,
                          @Param("now") Instant now);
+
+    /** 매칭 시작: RESTING → QUEUED, 마지막 활동 갱신 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update CheckIn c
+               set c.status = io.github.leejeongwoo1.badminton.checkin.CheckInStatus.QUEUED, c.lastActiveAt = :now
+             where c.id = :id and c.status = io.github.leejeongwoo1.badminton.checkin.CheckInStatus.RESTING
+            """)
+    int startQueue(@Param("id") Long id, @Param("now") Instant now);
+
+    /** 여러 체크인의 상태를 from → to로. 바뀐 행 수를 돌려준다 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update CheckIn c set c.status = :to where c.id in :ids and c.status = :from")
+    int changeStatus(@Param("ids") Collection<Long> ids,
+                     @Param("from") CheckInStatus from,
+                     @Param("to") CheckInStatus to);
+
+    /** 게임 시작: MATCHED → PLAYING, 마지막 활동 갱신 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update CheckIn c
+               set c.status = io.github.leejeongwoo1.badminton.checkin.CheckInStatus.PLAYING, c.lastActiveAt = :now
+             where c.id in :ids and c.status = io.github.leejeongwoo1.badminton.checkin.CheckInStatus.MATCHED
+            """)
+    int startPlaying(@Param("ids") Collection<Long> ids, @Param("now") Instant now);
+
+    /** 마지막 활동이 threshold보다 오래된, 지정한 상태의 진행 중 체크인 (사용자 번호) */
+    @Query("""
+            select c.userId from CheckIn c
+             where c.checkedOutAt is null and c.status in :statuses and c.lastActiveAt < :threshold
+            """)
+    List<Long> findInactiveUserIds(@Param("statuses") Collection<CheckInStatus> statuses,
+                                   @Param("threshold") Instant threshold);
 }

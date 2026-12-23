@@ -1,0 +1,21 @@
+### 매칭 시작 (먼저 auth.http 로그인 + check-in.http 체크인). 남자는 여복, 여자는 남복 불가
+POST http://localhost:8080/api/v1/queue
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{ "modes": ["MIXED_DOUBLES", "ANY"] }
+
+### 매칭 결과 확인: status가 QUEUED(대기) → MATCHED(코트 대기) / PLAYING(게임 시작)
+GET http://localhost:8080/api/v1/check-ins/current
+Authorization: Bearer {{accessToken}}
+
+### 매칭 취소 → 204 (이미 매칭됐으면 409 ALREADY_MATCHED)
+DELETE http://localhost:8080/api/v1/queue/current
+Authorization: Bearer {{accessToken}}
+
+### 모드 없음 → 400 EMPTY_MODES
+POST http://localhost:8080/api/v1/queue
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{ "modes": [] }
