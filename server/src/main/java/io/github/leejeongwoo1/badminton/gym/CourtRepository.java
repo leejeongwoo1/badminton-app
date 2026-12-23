@@ -26,4 +26,12 @@ public interface CourtRepository extends JpaRepository<Court, Long> {
              where c.id = :id and c.status = io.github.leejeongwoo1.badminton.gym.CourtStatus.AVAILABLE
             """)
     int occupy(@Param("id") Long id);
+
+    /** 코트 반납: IN_USE → AVAILABLE */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Court c set c.status = io.github.leejeongwoo1.badminton.gym.CourtStatus.AVAILABLE
+             where c.id = :id and c.status = io.github.leejeongwoo1.badminton.gym.CourtStatus.IN_USE
+            """)
+    int release(@Param("id") Long id);
 }

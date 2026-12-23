@@ -1,0 +1,27 @@
+### 점수 제출 (gameId는 게임 번호로 바꾸기. 첫 제출 = 게임 종료, 코트 반납)
+POST http://localhost:8080/api/v1/games/1/scores
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{ "teamAScore": 21, "teamBScore": 18 }
+
+### 내 점수 수정 (점수 입력 대기·불일치 중에만)
+PUT http://localhost:8080/api/v1/games/1/scores/me
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{ "teamAScore": 21, "teamBScore": 19 }
+
+### 규칙 위반 점수 → 400 INVALID_SCORE (21:20은 2점 차가 아님)
+POST http://localhost:8080/api/v1/games/1/scores
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{ "teamAScore": 21, "teamBScore": 20 }
+
+### 불참 신고 → 204 (게임 시작 3~10분 사이만, 본인 제외 참가자의 userId)
+POST http://localhost:8080/api/v1/games/1/no-shows
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{ "userIds": [9] }
