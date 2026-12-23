@@ -96,7 +96,9 @@
 
 ## 3. 체크인 / 체크아웃
 
-### `POST /gyms/{gymId}/check-ins` 체크인
+### `POST /gyms/{gymId}/check-ins` 체크인 ✅ 구현됨
+
+- 운영 시간: 서비스 시간대 Asia/Seoul 기준. 여는 시각 > 닫는 시각이면 자정을 넘겨 운영, 같으면 24시간 운영
 
 ```json
 // request
@@ -121,7 +123,13 @@
   - 게임 중(`PLAYING`)이면 체크아웃하지 않음
 - 나가기를 안 누르고 가도 문제가 적은 이유: 게임이 끝나면 휴식 상태가 되고, **다시 "매칭 시작"을 눌러야만** 매칭되므로 집에 간 사람이 매칭되는 일은 없다. 자동 체크아웃은 체육관 현황의 "체크인 인원"을 정확하게 유지하는 용도.
 
-### `DELETE /check-ins/current` 체크아웃 (나가기)
+### `GET /check-ins/current` 내 현재 체크인 ✅ 구현됨
+
+- 체크인 정보(`checkInId`, `gymId`, `gymName`, `status`, `checkedInAt`). 없으면 `404 NOT_CHECKED_IN`
+
+### `DELETE /check-ins/current` 체크아웃 (나가기) ✅ 구현됨 (204)
+
+- 현재는 `RESTING`, `AWAITING_RESULT`에서만 가능. `QUEUED`·`MATCHED` 처리는 매칭 구현 때 추가. 그 외 `409 CANNOT_CHECK_OUT`
 
 - 상태 전이: `RESTING | QUEUED | MATCHED | AWAITING_RESULT` → `CHECKED_OUT`
   - `QUEUED`면 대기열 취소

@@ -21,7 +21,14 @@ public enum ErrorCode {
 
     //체육관
     GYM_NOT_FOUND(HttpStatus.NOT_FOUND, "체육관을 찾을 수 없어요."),
-    DUPLICATE_GYM(HttpStatus.CONFLICT, "같은 위치에 체육관이 등록되어 있어요.");
+    DUPLICATE_GYM(HttpStatus.CONFLICT, "같은 위치에 체육관이 등록되어 있어요."),
+
+    // 체크인
+    OUTSIDE_OPERATING_HOURS(HttpStatus.FORBIDDEN, "지금은 체육관 운영 시간이 아니에요."),
+    OUT_OF_RANGE(HttpStatus.FORBIDDEN, "체육관 근처에서만 체크인할 수 있어요."),
+    ALREADY_CHECKED_IN(HttpStatus.CONFLICT, "이미 체크인되어 있어요."),
+    NOT_CHECKED_IN(HttpStatus.NOT_FOUND, "체크인되어 있지 않아요."),
+    CANNOT_CHECK_OUT(HttpStatus.CONFLICT, "지금 상태에서는 나갈 수 없어요. (게임 중 등)");
 
     private final HttpStatus status;
     private final String message;
