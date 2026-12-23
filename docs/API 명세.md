@@ -266,11 +266,46 @@
 
 ---
 
-## 8. 체육관 관리 (목록만, 다음에 상세화)
+## 8. 체육관 관리
+
+> 로그인(JWT) 구현 전까지는 요청 헤더 `X-User-Id`로 사용자를 임시 식별한다.
+
+### `POST /gyms` 체육관 등록 ✅ 구현됨
+
+```json
+// request (header: X-User-Id: 1)
+{ "name": "OO체육관", "address": "경기도 용인시 기흥구",
+  "latitude": 37.2410, "longitude": 127.0800, "authRadiusM": 100,
+  "openTime": "06:00", "closeTime": "22:00", "courtCount": 6 }
+// 201 response
+{ "gymId": 1, "name": "OO체육관", "courtCount": 6 }
+```
+
+| 검사 | 실패 시 |
+|---|---|
+| 이름·주소 필수, 위도 -90~90, 경도 -180~180, 반경 10~1000m, 코트 1~30개 | `400 INVALID_REQUEST` |
+| 등록하는 사용자가 존재하는가 | `404 USER_NOT_FOUND` |
+| 위도·경도 ±0.0005도(약 50m) 안에 이미 체육관이 있는가 | `409 DUPLICATE_GYM` |
+
+- 자동 승인. 등록자는 `gym_managers`에 관리자로 저장
+- 코트는 1번 ~ `courtCount`번까지 `AVAILABLE` 상태로 생성
+
+### `GET /gyms/{gymId}` 체육관 조회 ✅ 구현됨
+
+```json
+// 200 response
+{ "gymId": 1, "name": "OO체육관", "address": "경기도 용인시 기흥구",
+  "latitude": 37.2410, "longitude": 127.0800, "authRadiusM": 100,
+  "openTime": "06:00:00", "closeTime": "22:00:00",
+  "courts": [ { "courtNumber": 1, "status": "AVAILABLE" }, … ] }
+```
+
+- 에러: `404 GYM_NOT_FOUND`
+
+### 나중에 구현
 
 | API | 설명 |
 |---|---|
-| `POST /gyms` | 체육관 등록 (자동 승인, 위치 기준 중복 확인 → `409 DUPLICATE_GYM`), 등록자가 관리자가 됨 |
 | `GET /me/managed-gyms` | 내가 관리하는 체육관 |
 | `PATCH /gyms/{gymId}` | 정보 수정 (관리자만) |
 
