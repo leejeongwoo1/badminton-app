@@ -8,7 +8,7 @@
 | 항목 | 규칙 |
 |---|---|
 | Base URL | `/api/v1` |
-| 인증 | `Authorization: Bearer {accessToken}` (회원가입·로그인 제외 전부) |
+| 인증 | `Authorization: Bearer {accessToken}` (회원가입·로그인·토큰 재발급 제외 전부) |
 | 형식 | JSON, 시각은 ISO-8601 (`2026-11-01T19:05:00+09:00`) |
 | 에러 응답 | `{ "code": "ALREADY_CHECKED_IN", "message": "이미 다른 체육관에 체크인되어 있어요." }` |
 
@@ -29,7 +29,7 @@
 
 ## 1. 회원 / 인증
 
-### `POST /auth/signup` 회원가입
+### `POST /auth/signup` 회원가입 ✅ 구현됨
 
 ```json
 // request
@@ -43,7 +43,15 @@
 - `mmr` 초기값 = 급수별 기준값 (예: 초심 800 / D 1000 / C 1200 / B 1400 / A 1600)
 - 에러: `409 DUPLICATE_EMAIL`, `409 DUPLICATE_NICKNAME`
 
-### `POST /auth/login` 로그인
+### 인증 방식 ✅ 구현됨
+
+- **access 토큰**: JWT(HS256), 유효 **30분**, `sub` = 사용자 번호. 모든 보호된 API에 `Authorization: Bearer {accessToken}`
+- **refresh 토큰**: 무작위 문자열, 유효 **14일**. 서버 DB에 해시로 저장, **재발급할 때마다 새 것으로 교체(1회용)** → 재발급할 때마다 14일이 다시 시작됨
+- **한 계정 = 한 기기**: 새로 로그인하면 이전 기기의 refresh 토큰은 무효(이전 기기는 access 토큰이 만료되면 다시 로그인)
+- 토큰 없음/만료/위조 → `401 UNAUTHORIZED`. 앱은 401을 받으면 `/auth/refresh`를 한 번 시도하고, 그것도 401이면 로그인 화면으로
+- 토큰 없이 부를 수 있는 API: `signup`, `login`, `refresh`
+
+### `POST /auth/login` 로그인 ✅ 구현됨
 
 ```json
 // request
@@ -52,7 +60,23 @@
 { "accessToken": "...", "refreshToken": "..." }
 ```
 
-### `POST /auth/refresh` 토큰 재발급
+- 에러: `401 INVALID_CREDENTIALS` (이메일이 없거나 비밀번호가 틀림, 어느 쪽인지 구분하지 않음)
+
+### `POST /auth/refresh` 토큰 재발급 ✅ 구현됨
+
+```json
+// request (토큰 헤더 불필요)
+{ "refreshToken": "..." }
+// 200 response — 두 토큰 모두 새로 발급, 앱은 refreshToken도 바꿔서 저장
+{ "accessToken": "...", "refreshToken": "..." }
+```
+
+- 에러: `401 INVALID_REFRESH_TOKEN` (만료, 이미 사용함, 로그아웃함, 다른 기기에서 로그인함)
+
+### `POST /auth/logout` 로그아웃 ✅ 구현됨 (204)
+
+- 서버의 refresh 토큰을 폐기. 앱은 저장한 토큰을 지운다
+- 이미 발급된 access 토큰은 만료(최대 30분)까지는 서버가 막지 않음
 
 ### `PUT /users/me/push-token` 푸시 토큰 등록
 

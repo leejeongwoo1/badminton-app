@@ -1,7 +1,7 @@
-### 체육관 등록 (X-User-Id는 실제로 가입된 사용자 번호여야 함)
+### 체육관 등록 (먼저 auth.http의 "로그인"을 실행하면 accessToken이 채워짐)
 POST http://localhost:8080/api/v1/gyms
 Content-Type: application/json
-X-User-Id: 3
+Authorization: Bearer {{accessToken}}
 
 {
   "name": "테스트체육관",
@@ -17,7 +17,7 @@ X-User-Id: 3
 ### 같은 위치에 또 등록 → 409 DUPLICATE_GYM
 POST http://localhost:8080/api/v1/gyms
 Content-Type: application/json
-X-User-Id: 3
+Authorization: Bearer {{accessToken}}
 
 {
   "name": "근처체육관",
@@ -32,6 +32,8 @@ X-User-Id: 3
 
 ### 체육관 조회 (등록 응답의 gymId로 바꾸기)
 GET http://localhost:8080/api/v1/gyms/1
+Authorization: Bearer {{accessToken}}
 
 ### 없는 체육관 조회 → 404 GYM_NOT_FOUND
 GET http://localhost:8080/api/v1/gyms/9999
+Authorization: Bearer {{accessToken}}

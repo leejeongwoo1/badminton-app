@@ -1,0 +1,72 @@
+package io.github.leejeongwoo1.badminton.global.config;
+
+import com.nimbusds.jose.jwk.source.ImmutableSecret;
+import io.github.leejeongwoo1.badminton.global.security.JsonAuthErrorHandler;
+import io.github.leejeongwoo1.badminton.global.security.JwtProperties;
+import java.nio.charset.StandardCharsets;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
+import org.springframework.security.config.Customizer;
+import org.springframework.security.config.annotation.web.builders.HttpSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.web.SecurityFilterChain;
+
+/**
+ * 인증 설정.
+ * - 세션·쿠키를 쓰지 않는다(STATELESS). 매 요청의 Authorization: Bearer {accessToken}만 본다
+ * - 회원가입·로그인·토큰 재발급만 토큰 없이 허용, 나머지는 전부 로그인 필요
+ * - access 토큰은 서버 비밀 키로 서명한 JWT(HS256)
+ */
+@Configuration
+@EnableConfigurationProperties(JwtProperties.class)
+public class SecurityConfig {
+
+    @Bean
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JsonAuthErrorHandler authErrorHandler)
+            throws Exception {
+        http
+                .csrf(AbstractHttpConfigurer::disable)          // 쿠키를 안 쓰므로 CSRF 공격 대상이 아님
+                .httpBasic(AbstractHttpConfigurer::disable)
+                .formLogin(AbstractHttpConfigurer::disable)
+                .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(auth -> auth
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
+                        .requestMatchers("/error").permitAll()
+                        .anyRequest().authenticated())
+                .oauth2ResourceServer(o -> o
+                        .jwt(Customizer.withDefaults())          // 아래 JwtDecoder로 서명·만료 검증
+                        .authenticationEntryPoint(authErrorHandler)
+                        .accessDeniedHandler(authErrorHandler))
+                .exceptionHandling(e -> e
+                        .authenticationEntryPoint(authErrorHandler)
+                        .accessDeniedHandler(authErrorHandler));
+        return http.build();
+    }
+
+    @Bean
+    public JwtEncoder jwtEncoder(JwtProperties properties) {
+        return new NimbusJwtEncoder(new ImmutableSecret<>(secretKey(properties)));
+    }
+
+    @Bean
+    public JwtDecoder jwtDecoder(JwtProperties properties) {
+        return NimbusJwtDecoder.withSecretKey(secretKey(properties))
+                .macAlgorithm(MacAlgorithm.HS256)
+                .build();
+    }
+
+    private static SecretKey secretKey(JwtProperties properties) {
+        return new SecretKeySpec(properties.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    }
+}
