@@ -1,21 +1,21 @@
-### 체크인 (gym.http의 테스트체육관 좌표, X-User-Id는 가입된 사용자)
+### 체크인 (gym.http의 테스트체육관 좌표, 먼저 auth.http의 "로그인" 실행)
 POST http://localhost:8080/api/v1/gyms/1/check-ins
 Content-Type: application/json
-X-User-Id: 1
+Authorization: Bearer {{accessToken}}
 
 { "latitude": 37.2410, "longitude": 127.0800 }
 
 ### 내 현재 체크인
 GET http://localhost:8080/api/v1/check-ins/current
-X-User-Id: 1
+Authorization: Bearer {{accessToken}}
 
 ### 체크아웃 → 204
 DELETE http://localhost:8080/api/v1/check-ins/current
-X-User-Id: 1
+Authorization: Bearer {{accessToken}}
 
 ### 반경 밖 → 403 OUT_OF_RANGE
 POST http://localhost:8080/api/v1/gyms/1/check-ins
 Content-Type: application/json
-X-User-Id: 1
+Authorization: Bearer {{accessToken}}
 
 { "latitude": 37.3000, "longitude": 127.0800 }

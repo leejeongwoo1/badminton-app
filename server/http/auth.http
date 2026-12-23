@@ -33,3 +33,44 @@ Content-Type: application/json
   "gender": "MALE",
   "grade": "C"
 }
+
+### 로그인 → 응답의 토큰을 변수(accessToken, refreshToken)에 저장. 다른 .http 파일에서도 {{accessToken}}으로 씀
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "jeongwoo@test.com",
+  "password": "password123"
+}
+
+> {%
+  client.global.set("accessToken", response.body.accessToken);
+  client.global.set("refreshToken", response.body.refreshToken);
+%}
+
+### 비밀번호 틀림 → 401 INVALID_CREDENTIALS
+POST http://localhost:8080/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "email": "jeongwoo@test.com",
+  "password": "wrong-password"
+}
+
+### 토큰 재발급 → 새 토큰으로 교체 (이전 refresh 토큰은 이제 못 씀)
+POST http://localhost:8080/api/v1/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+> {%
+  client.global.set("accessToken", response.body.accessToken);
+  client.global.set("refreshToken", response.body.refreshToken);
+%}
+
+### 토큰 없이 보호된 API → 401 UNAUTHORIZED
+GET http://localhost:8080/api/v1/check-ins/current
+
+### 로그아웃 → 204 (이후 refresh 토큰 사용 불가, access 토큰은 만료(30분)까지 유효)
+POST http://localhost:8080/api/v1/auth/logout
+Authorization: Bearer {{accessToken}}

@@ -31,7 +31,7 @@ public class GlobalExceptionHandler {
         return ResponseEntity.badRequest().body(ErrorResponse.of(ErrorCode.INVALID_REQUEST, message));
     }
 
-    /** 필요한 헤더가 없음 (예: X-User-Id) */
+    /** 필요한 헤더가 없음 */
     @ExceptionHandler(MissingRequestHeaderException.class)
     public ResponseEntity<ErrorResponse> handleMissingHeader(MissingRequestHeaderException e) {
         return ResponseEntity.badRequest()
