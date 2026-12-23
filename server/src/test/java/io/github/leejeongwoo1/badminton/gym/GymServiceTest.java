@@ -1,0 +1,83 @@
+package io.github.leejeongwoo1.badminton.gym;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.leejeongwoo1.badminton.global.error.BusinessException;
+import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
+import io.github.leejeongwoo1.badminton.gym.dto.GymCreateRequest;
+import io.github.leejeongwoo1.badminton.gym.dto.GymCreateResponse;
+import io.github.leejeongwoo1.badminton.user.Gender;
+import io.github.leejeongwoo1.badminton.user.Grade;
+import io.github.leejeongwoo1.badminton.user.User;
+import io.github.leejeongwoo1.badminton.user.UserRepository;
+import java.math.BigDecimal;
+import java.time.LocalTime;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@Transactional
+class GymServiceTest {
+
+    @Autowired GymService gymService;
+    @Autowired UserRepository userRepository;
+    @Autowired CourtRepository courtRepository;
+    @Autowired GymManagerRepository gymManagerRepository;
+
+    Long userId;
+
+    /** 각 테스트가 시작하기 전에 매번 실행: 체육관을 등록할 사용자를 하나 만든다 */
+    @BeforeEach
+    void setUp() {
+        User user = userRepository.save(
+                User.create("gym-test@test.com", "hash", "체육관테스터", Gender.MALE, Grade.C));
+        userId = user.getId();
+    }
+
+    /** 테스트용 등록 요청을 만드는 도우미 (위치만 바꿔가며 쓰기 위해) */
+    GymCreateRequest requestAt(String latitude, String longitude) {
+        return new GymCreateRequest(
+                "테스트체육관", "제주시",
+                new BigDecimal(latitude), new BigDecimal(longitude),
+                100, LocalTime.of(6, 0), LocalTime.of(22, 0), 6);
+    }
+
+    @Test
+    void 체육관을_등록하면_코트가_courtCount개_생기고_등록자가_관리자가_된다() {
+        // 실행
+        GymCreateResponse response = gymService.register(userId, requestAt("33.4500", "126.5700"));
+
+        // 검증 1: 코트가 1번부터 6번까지 생겼나
+        assertThat(courtRepository.findByGymIdOrderByCourtNumber(response.gymId()))
+                .extracting(Court::getCourtNumber)
+                .containsExactly(1, 2, 3, 4, 5, 6);
+
+        // 검증 2: 등록한 사람이 관리자가 됐나
+        assertThat(gymManagerRepository.existsById(new GymManagerId(userId, response.gymId())))
+                .isTrue();
+    }
+
+    @Test
+    void 반경_50m_안에_또_등록하면_DUPLICATE_GYM() {
+        // 준비: 먼저 하나 등록
+        gymService.register(userId, requestAt("33.4500", "126.5700"));
+
+        // 실행 + 검증: 아주 가까운 곳에 또 등록하면 에러
+        assertThatThrownBy(() -> gymService.register(userId, requestAt("33.4502", "126.5701")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.DUPLICATE_GYM);
+    }
+
+    @Test
+    void 없는_사용자가_등록하면_USER_NOT_FOUND() {
+        assertThatThrownBy(() -> gymService.register(999999L, requestAt("33.5000", "126.6000")))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.USER_NOT_FOUND);
+    }
+}

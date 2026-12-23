@@ -29,7 +29,7 @@ class UserServiceTest {
     @Test
     void 회원가입하면_급수에_맞는_초기_MMR이_정해지고_비밀번호는_암호화된다() {
         SignupResponse response = userService.signup(
-                new SignupRequest("a@test.com", "password123", "정우", Gender.MALE, Grade.C));
+                new SignupRequest("a@test.com", "password123", "testname", Gender.MALE, Grade.C));
 
         assertThat(response.mmr()).isEqualTo(1200);
 
