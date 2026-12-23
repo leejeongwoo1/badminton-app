@@ -352,7 +352,8 @@ public class GameResultService {
         return submissions.stream().allMatch(s -> s.sameScoreAs(submissions.get(0)));
     }
 
-    private static Instant deadline(GameStatus status, Instant endedAt) {
+    /** 결과가 정해지는 시각 (점수 입력 대기 = 첫 제출 + 10분, 불일치 = + 20분, 그 밖 null) */
+    static Instant deadline(GameStatus status, Instant endedAt) {
         return switch (status) {
             case COLLECTING_SCORES -> endedAt.plus(COLLECT_WINDOW);
             case DISPUTED -> endedAt.plus(DISPUTE_DEADLINE);

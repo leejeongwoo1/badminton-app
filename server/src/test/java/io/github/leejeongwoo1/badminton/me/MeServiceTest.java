@@ -1,0 +1,184 @@
+package io.github.leejeongwoo1.badminton.me;
+
+import static io.github.leejeongwoo1.badminton.game.GameMode.ANY;
+import static io.github.leejeongwoo1.badminton.game.GameMode.MEN_DOUBLES;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import io.github.leejeongwoo1.badminton.checkin.CheckInStatus;
+import io.github.leejeongwoo1.badminton.game.GameQueryService;
+import io.github.leejeongwoo1.badminton.game.GameResultService;
+import io.github.leejeongwoo1.badminton.game.GameStatus;
+import io.github.leejeongwoo1.badminton.game.dto.GameDetailResponse;
+import io.github.leejeongwoo1.badminton.game.dto.GamePlayerView;
+import io.github.leejeongwoo1.badminton.game.dto.ScoreRequest;
+import io.github.leejeongwoo1.badminton.global.error.BusinessException;
+import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
+import io.github.leejeongwoo1.badminton.matching.MatchingService;
+import io.github.leejeongwoo1.badminton.matching.MatchingTestFixture;
+import io.github.leejeongwoo1.badminton.me.dto.MeCurrentResponse;
+import io.github.leejeongwoo1.badminton.queue.QueueService;
+import io.github.leejeongwoo1.badminton.queue.dto.QueueRequest;
+import io.github.leejeongwoo1.badminton.user.Gender;
+import io.github.leejeongwoo1.badminton.user.Grade;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@Transactional
+@Import(MatchingTestFixture.class)
+class MeServiceTest {
+
+    @Autowired MeService meService;
+    @Autowired GameQueryService gameQueryService;
+    @Autowired GameResultService gameResultService;
+    @Autowired QueueService queueService;
+    @Autowired MatchingService matchingService;
+    @Autowired MatchingTestFixture fixture;
+
+    Long gymId;
+
+    @BeforeEach
+    void setUp() {
+        gymId = fixture.gym(1);
+    }
+
+    List<Long> queuedMen(int n) {
+        List<Long> users = new ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            Long userId = fixture.checkedIn(gymId, Gender.MALE, Grade.C);
+            queueService.enqueue(userId, new QueueRequest(List.of(ANY, MEN_DOUBLES)));
+            users.add(userId);
+        }
+        return users;
+    }
+
+    @Test
+    void 체크인하지_않았으면_모두_null() {
+        Long userId = fixture.user(Gender.FEMALE, Grade.B);
+
+        assertThat(meService.getCurrent(userId)).isEqualTo(MeCurrentResponse.NONE);
+    }
+
+    @Test
+    void 휴식_중이면_체크인_정보만() {
+        Long userId = fixture.checkedIn(gymId, Gender.MALE, Grade.C);
+
+        MeCurrentResponse me = meService.getCurrent(userId);
+
+        assertThat(me.checkIn().gymId()).isEqualTo(gymId);
+        assertThat(me.checkIn().gymName()).isEqualTo("매칭테스트체육관");
+        assertThat(me.checkIn().status()).isEqualTo(CheckInStatus.RESTING);
+        assertThat(me.queue()).isNull();
+        assertThat(me.game()).isNull();
+        assertThat(me.pendingResultGameId()).isNull();
+    }
+
+    @Test
+    void 매칭_대기_중이면_대기열_정보() {
+        Long userId = queuedMen(1).get(0);
+
+        MeCurrentResponse me = meService.getCurrent(userId);
+
+        assertThat(me.checkIn().status()).isEqualTo(CheckInStatus.QUEUED);
+        assertThat(me.queue().modes()).containsExactly(MEN_DOUBLES, ANY);   // 모드 선언 순서로 정렬
+        assertThat(me.queue().enqueuedAt()).isNotNull();
+        assertThat(me.game()).isNull();
+    }
+
+    @Test
+    void 게임_중이면_코트와_팀_정보_코트_대기면_코트_없음() {
+        List<Long> users = queuedMen(8);   // 코트 1개 → 게임 1개 진행, 1개 코트 대기
+        matchingService.run(gymId);
+
+        List<MeCurrentResponse> all = users.stream().map(meService::getCurrent).toList();
+        MeCurrentResponse playing = all.stream()
+                .filter(m -> m.checkIn().status() == CheckInStatus.PLAYING).findFirst().orElseThrow();
+        MeCurrentResponse waiting = all.stream()
+                .filter(m -> m.checkIn().status() == CheckInStatus.MATCHED).findFirst().orElseThrow();
+
+        assertThat(playing.game().status()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(playing.game().courtNumber()).isEqualTo(1);
+        assertThat(playing.game().startedAt()).isNotNull();
+        assertThat(playing.game().teamA()).hasSize(2);
+        assertThat(playing.game().teamB()).hasSize(2);
+        assertThat(playing.game().teamA()).extracting(GamePlayerView::nickname).allMatch(n -> n.startsWith("매칭"));
+        assertThat(playing.queue()).isNull();
+
+        assertThat(waiting.game().status()).isEqualTo(GameStatus.WAITING_COURT);
+        assertThat(waiting.game().courtNumber()).isNull();
+        assertThat(waiting.game().startedAt()).isNull();
+    }
+
+    @Test
+    void 결과_입력_중이면_점수를_낼_게임_번호() {
+        List<Long> users = queuedMen(4);
+        matchingService.run(gymId);
+        Long gameId = meService.getCurrent(users.get(0)).game().gameId();
+        Long submitter = users.get(0);
+        gameResultService.submit(submitter, gameId, new ScoreRequest(21, 10));
+
+        MeCurrentResponse other = meService.getCurrent(users.get(1));
+        assertThat(other.checkIn().status()).isEqualTo(CheckInStatus.AWAITING_RESULT);
+        assertThat(other.pendingResultGameId()).isEqualTo(gameId);
+        assertThat(other.game().status()).isEqualTo(GameStatus.COLLECTING_SCORES);
+
+        // 점수를 낸 사람은 휴식 → 게임 정보 없음
+        MeCurrentResponse mine = meService.getCurrent(submitter);
+        assertThat(mine.checkIn().status()).isEqualTo(CheckInStatus.RESTING);
+        assertThat(mine.game()).isNull();
+        assertThat(mine.pendingResultGameId()).isNull();
+    }
+
+    @Test
+    void 게임_상세는_참가자만_보고_제출된_점수는_모두_공개() {
+        List<Long> users = queuedMen(4);
+        matchingService.run(gymId);
+        Long gameId = meService.getCurrent(users.get(0)).game().gameId();
+        gameResultService.submit(users.get(0), gameId, new ScoreRequest(21, 10));
+        gameResultService.submit(users.get(1), gameId, new ScoreRequest(21, 12));
+
+        GameDetailResponse detail = gameQueryService.getDetail(users.get(2), gameId);   // 안 낸 참가자도 볼 수 있음
+
+        assertThat(detail.status()).isEqualTo(GameStatus.COLLECTING_SCORES);
+        assertThat(detail.resultDeadline()).isEqualTo(detail.endedAt().plusSeconds(600));
+        assertThat(detail.submissions()).extracting(GameDetailResponse.Submission::userId)
+                .containsExactly(users.get(0), users.get(1));
+        assertThat(detail.submissions()).extracting(GameDetailResponse.Submission::teamBScore).containsExactly(10, 12);
+        assertThat(detail.teamAScore()).isNull();
+
+        Long outsider = fixture.checkedIn(gymId, Gender.MALE, Grade.C);
+        assertThatThrownBy(() -> gameQueryService.getDetail(outsider, gameId))
+                .isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(ErrorCode.NOT_PARTICIPANT);
+        assertThatThrownBy(() -> gameQueryService.getDetail(outsider, 999_999_999L))
+                .isInstanceOf(BusinessException.class).extracting("errorCode").isEqualTo(ErrorCode.GAME_NOT_FOUND);
+    }
+
+    @Test
+    void 확정된_게임_상세에는_최종_점수와_MMR_변화() {
+        List<Long> users = queuedMen(4);
+        matchingService.run(gymId);
+        Long gameId = meService.getCurrent(users.get(0)).game().gameId();
+        for (Long u : users) {
+            gameResultService.submit(u, gameId, new ScoreRequest(19, 21));
+        }
+
+        GameDetailResponse detail = gameQueryService.getDetail(users.get(0), gameId);
+
+        assertThat(detail.status()).isEqualTo(GameStatus.CONFIRMED);
+        assertThat(detail.teamAScore()).isEqualTo(19);
+        assertThat(detail.teamBScore()).isEqualTo(21);
+        assertThat(detail.resultDeadline()).isNull();
+        assertThat(detail.teamA()).allSatisfy(p -> assertThat(p.mmrAfter()).isEqualTo(1184));
+        assertThat(detail.teamB()).allSatisfy(p -> assertThat(p.mmrAfter()).isEqualTo(1216));
+        assertThat(Stream.concat(detail.teamA().stream(), detail.teamB().stream()))
+                .allSatisfy(p -> assertThat(p.mmrBefore()).isEqualTo(1200));
+    }
+}
