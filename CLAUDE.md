@@ -48,6 +48,8 @@ docker compose up -d     # 로컬 DB
 - **매칭 알고리즘**: 가장 오래 기다린 사람(기준)을 반드시 포함, 나머지 3명은 같은 모드를 고른 사람 중 기준과 MMR이 가장 가까운 사람(같으면 먼저 온 사람). 4명 MMR 차이 허용 = 처음 200, 기준 대기 2분마다 +100, 10분 이상이면 제한 없음. 기준으로 못 만들면 다음 사람을 기준으로. 팀은 MMR 합 차이 최소. 코트 대기 중 한 명이 나가면 게임 해체, 나머지는 원래 순번으로 다시 대기.
 - **불참**: 게임 시작 후 **3~10분** 사이에만 신고 가능 → 게임 폐기(CANCELLED), 코트 반납, 불참자는 휴식, 나머지는 원래 대기 순번 유지하고 다시 매칭 대기.
 - **점수**: 4명 모두 입력 가능(1인 1회, 수정은 PUT). **첫 점수 제출 = 게임 종료**(코트 반납, 다음 대기 게임에 코트 배정). 첫 제출 후 10분 → 입력값이 모두 같으면 확정(1명만 입력해도 확정) + MMR 반영, 다르면 불일치 알림 후 10분 수정 대기 → 일치하면 확정, 아니면 무효. 입력 0건이면 무효.
+- **MMR 계산**: Elo, K=32, 승패만(점수 차 무시). 두 팀 평균 MMR로 계산해 같은 팀은 같은 변화량, 두 팀 합은 0.
+- **불일치(DISPUTED) 중**: 이미 낸 사람의 수정(PUT)만 가능, 새 제출은 `RESULT_CLOSED`. 4명 모두 입력하면 즉시 판정(같으면 확정, 다르면 DISPUTED), DISPUTED에서 모두 같아지면 즉시 확정.
 - **다음 게임**: 점수를 내야 다시 매칭 가능(결과 입력 중에는 매칭 시작 불가). 단 첫 제출 후 10분이 지나면 안 낸 사람도 휴식으로 풀림. "계속 매칭" 기능 없음(게임 후 항상 휴식).
 - **방치된 게임**: 점수 제출 없이 시작 후 40분 초과, 또는 4명 모두 체크아웃 → 무효, 코트 반납.
 - **인증**: access 토큰(JWT) 30분 / refresh 토큰 14일, refresh는 DB에 해시로 저장하고 재발급마다 교체(1회용). **한 계정 = 한 기기**(새 로그인 시 이전 refresh 무효). 로그아웃 = refresh 폐기.
@@ -65,7 +67,7 @@ docker compose up -d     # 로컬 DB
 - 패키지: 기능별 `io.github.leejeongwoo1.badminton.{user,gym,checkin,...}`, 공통은 `global/{config,error}`. 각 기능은 Entity / Repository / Service / Controller / `dto/`(record).
 - 엔티티: `@NoArgsConstructor(access = PROTECTED)` + `static create(...)` 생성 메서드. setter 없음. enum은 `@Enumerated(STRING)`. 시각은 `Instant`(DB `TIMESTAMPTZ`), 현지 시각이 필요하면 주입받은 `Clock`(Asia/Seoul) 사용.
 - 컬럼 이름 자동 변환이 어긋나는 경우(`authRadiusM` 등)는 `@Column(name=...)` 명시. `ddl-auto=validate`라 어긋나면 서버 시작 시 실패한다.
-- **체육관 단위 직렬화**: 매칭·코트 배정·게임 해체는 `GymRepository.lockById`(SELECT FOR UPDATE)로 체육관을 잠그고 실행. 코트를 반납하는 기능도 같은 잠금 후 처리할 것.
+- **잠금 순서는 항상 체육관 → 게임**: 매칭·코트 배정·게임 해체·코트 반납(첫 점수 제출, 불참 신고, 40분 방치)은 `GymRepository.lockById`(SELECT FOR UPDATE)로 체육관을 먼저 잠그고 실행. 점수 수정·확정은 `GameRepository.lockById`로 게임만 잠금. 코트를 반납하면 `MatchingRequestedEvent` 발행.
 - **상태 변경은 항상 조건부 UPDATE**: `UPDATE ... SET status = :next WHERE id = :id AND status IN (:allowed)` → 바뀐 행 0개면 `409`. 동시 요청은 이 방식으로 하나만 성공. 여러 엔티티를 함께 바꾸면 `@Transactional`.
 - 1차 검사(exists) + DB 제약(UNIQUE/부분 인덱스)으로 최종 보장, `DataIntegrityViolationException`을 `BusinessException`으로 변환.
 - 에러: `ErrorCode` enum에 추가 → `throw new BusinessException(ErrorCode.X)` → `GlobalExceptionHandler`가 `{ "code", "message" }`로 응답. 메시지는 사용자에게 보일 한국어 존댓말.
@@ -82,14 +84,13 @@ docker compose up -d     # 로컬 DB
 
 ## 진행 상황 / 다음 할 일
 
-완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체).
+완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효).
 
 다음 순서:
-1. **게임 결과** — 불참 신고, 점수 제출(21점제 검증), 결과 확정 스케줄러, MMR(Elo 계열), 40분 방치 무효. **코트 반납 후 `MatchingRequestedEvent`를 발행**해야 대기 게임에 코트가 배정된다(스케줄러가 15초마다 보정하긴 함)
-2. **`GET /me/current`** — 앱 메인 화면용 통합 조회
-3. **푸시(FCM)** — 매칭 성사·게임 시작 알림(`MatchingService`의 로그 지점)
-4. **Flutter 앱**
-5. **배포** (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리 — `DB_PASSWORD`, `JWT_SECRET`(32바이트 이상, 기본값은 로컬용이라 반드시 교체))
-6. **출시 준비** — 스토어 등록, 이용약관·개인정보처리방침, 위치기반서비스사업자 신고 확인
+1. **`GET /me/current`, `GET /games/{gameId}`** — 앱 메인 화면용 통합 조회, 게임 상세(참가자·팀·점수 제출 현황). 지금은 앱이 자기 게임 번호를 알 방법이 없음
+2. **푸시(FCM)** — 매칭 성사·게임 시작 알림(`MatchingService`의 로그 지점), 결과 관련 알림은 `GameResultService`의 `TODO(FCM)` 위치
+3. **Flutter 앱**
+4. **배포** (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리 — `DB_PASSWORD`, `JWT_SECRET`(32바이트 이상, 기본값은 로컬용이라 반드시 교체))
+5. **출시 준비** — 스토어 등록, 이용약관·개인정보처리방침, 위치기반서비스사업자 신고 확인
 
 알려진 개선 과제: 테스트용 DB 분리(Testcontainers), 대기열 성능이 문제 되면 Redis 검토.

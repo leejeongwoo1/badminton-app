@@ -74,4 +74,16 @@ public interface CheckInRepository extends JpaRepository<CheckIn, Long> {
             """)
     List<Long> findInactiveUserIds(@Param("statuses") Collection<CheckInStatus> statuses,
                                    @Param("threshold") Instant threshold);
+
+    /** 사용자들의 진행 중 체크인 상태를 from → to로 (게임 참가자 처리용). 바뀐 행 수를 돌려준다 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update CheckIn c set c.status = :to
+             where c.userId in :userIds and c.checkedOutAt is null and c.status = :from
+            """)
+    int changeStatusOfUsers(@Param("userIds") Collection<Long> userIds,
+                            @Param("from") CheckInStatus from,
+                            @Param("to") CheckInStatus to);
+
+    List<CheckIn> findByUserIdInAndCheckedOutAtIsNull(Collection<Long> userIds);
 }

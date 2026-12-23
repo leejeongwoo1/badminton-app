@@ -231,22 +231,24 @@
 - 상태 전이: 게임 `WAITING_COURT` → `IN_PROGRESS` (`started_at = now`), 코트 `AVAILABLE` → `IN_USE`, 참가자 4명 `MATCHED` → `PLAYING`
 - 참가자 4명의 `last_active_at` 갱신
 
-### `POST /games/{gameId}/no-shows` 불참 신고
+### `POST /games/{gameId}/no-shows` 불참 신고 ✅ 구현됨 (204)
 
 ```json
 { "userIds": [9] }
 ```
 
-- 신고는 그 게임 참가자만 가능 (`403 NOT_PARTICIPANT`)
+- 신고는 그 게임 참가자만 가능 (`403 NOT_PARTICIPANT`), 없는 게임은 `404 GAME_NOT_FOUND`
+- `userIds`는 1명 이상, 이 게임 참가자만, 본인 제외 → 아니면 `400 INVALID_NO_SHOW`
 - **게임 시작(코트 배정) 후 3분 ~ 10분 사이에만** 가능
   - 3분 전 → `409 TOO_EARLY` (도착할 시간을 줌)
   - 10분 후 → `409 TOO_LATE` (이미 게임을 치고 있으므로, 지고 있는 쪽이 게임을 없애는 악용 방지)
 - 게임이 `IN_PROGRESS`일 때만 → 아니면 `409 INVALID_GAME_STATUS`
 - 상태 전이: 게임 `IN_PROGRESS` → `CANCELLED` (**폐기**, 기록 안 남음), 코트 → `AVAILABLE` (→ 대기 게임에 배정)
   - 불참자: `PLAYING` → `RESTING`
-  - 나머지: `PLAYING` → `QUEUED` (**원래 대기 시작 시각을 유지**해서 다시 앞쪽 순번으로)
+  - 나머지: `PLAYING` → `QUEUED` (**원래 대기 시작 시각을 유지**해서 다시 앞쪽 순번으로, 고른 모드도 그대로)
+  - 불참자는 `game_players.is_no_show = true`로 표시
 
-### `POST /games/{gameId}/scores` 점수 제출
+### `POST /games/{gameId}/scores` 점수 제출 ✅ 구현됨
 
 ```json
 // request
@@ -259,33 +261,45 @@
 - **4명 모두 제출 가능**, 1인 1회 (`409 ALREADY_SUBMITTED` → 수정은 PUT)
 - 점수 규칙 검사 (21점제) → 실패 시 `400 INVALID_SCORE`
   - 이긴 쪽 21점 & 진 쪽 19점 이하, 또는
-  - 20:20 이후 2점 차 (22:20 … 29:27), 또는
+  - 20:20 이후 2점 차 (22:20 … 30:28), 또는
   - 30:29
 - **첫 제출이 게임 종료 신호**:
   - 게임 `IN_PROGRESS` → `COLLECTING_SCORES`, `ended_at = now`
   - 코트 `IN_USE` → `AVAILABLE` → **대기 중인 게임에 코트 배정**
   - 참가자 4명 `PLAYING` → `AWAITING_RESULT`
 - 제출한 본인: `AWAITING_RESULT` → `RESTING` (바로 다음 매칭 가능)
-- 4명이 모두 제출했고 모두 같으면 즉시 확정 (→ 아래 스케줄러와 같은 확정 처리)
+- 4명이 모두 제출했으면 바로 판정: 모두 같으면 즉시 확정, 다르면 즉시 `DISPUTED`
+- `resultDeadline`: `COLLECTING_SCORES`면 첫 제출 + 10분, `DISPUTED`면 첫 제출 + 20분, 확정됐으면 `null`
+- 제출 가능한 게임 상태: `IN_PROGRESS`, `COLLECTING_SCORES`. 코트 대기 중이면 `409 INVALID_GAME_STATUS`, 그 밖(`DISPUTED` 포함)은 `409 RESULT_CLOSED` — **불일치 수정 대기 중에는 새로 낼 수 없고, 이미 낸 사람의 수정만**
+- 그 밖의 에러: `403 NOT_PARTICIPANT`, `404 GAME_NOT_FOUND`
 
-### `PUT /games/{gameId}/scores/me` 내 점수 수정
+### `PUT /games/{gameId}/scores/me` 내 점수 수정 ✅ 구현됨
 
+- 요청·응답(200) 형식은 점수 제출과 같음
 - 게임이 `COLLECTING_SCORES` 또는 `DISPUTED`일 때만 → 아니면 `409 RESULT_CLOSED`
-- 불일치 알림을 받은 사람이 고치는 용도
+- 낸 점수가 없으면 `404 SCORE_NOT_SUBMITTED`
+- 불일치 알림을 받은 사람이 고치는 용도. `DISPUTED`에서 입력된 점수가 모두 같아지면 **즉시 확정**
+
+### MMR 반영 (결과 확정 시) ✅ 구현됨
+
+- Elo, **K = 32**, 승패만 반영 (점수 차이는 반영 안 함)
+- 팀 A 기대 승률 = `1 / (1 + 10^((팀B 평균 − 팀A 평균) / 400))`, 변화량 = `round(32 × (결과 − 기대 승률))` (이기면 결과 1, 지면 0)
+- **같은 팀 2명은 같은 변화량**, 팀 B = −(팀 A) → 전체 MMR 합이 변하지 않음. 비슷한 팀끼리면 ±16
+- `game_players.mmr_before / mmr_after`에 기록
 
 ---
 
 ## 6. 스케줄러 (API 아님, 서버 내부 작업)
 
-주기적으로 (예: 30초마다) 실행. 모든 상태 변경은 조건부 UPDATE.
+30초마다 실행(매칭 재시도는 15초). 모든 상태 변경은 조건부 UPDATE, 게임마다 별도 트랜잭션.
 
 | 작업 | 조건 | 처리 |
 |---|---|---|
-| 결과 확정 | `COLLECTING_SCORES` & `ended_at + 10분` 지남 | 입력값 모두 같음 → `CONFIRMED` + MMR 반영<br>다름 → `DISPUTED` + 입력자에게 푸시<br>0건 → `VOIDED` |
-| 플레이어 해제 | 위와 같은 시점 | 그 게임의 `AWAITING_RESULT` 참가자 → `RESTING` |
-| 불일치 마감 | `DISPUTED` & `ended_at + 20분` 지남 | 그 사이 모두 같아졌으면 `CONFIRMED`, 아니면 `VOIDED` |
-| 방치된 게임 | `IN_PROGRESS` & `started_at + 40분` 지남 | `VOIDED`, 코트 반납, 참가자 → `RESTING` |
-| 전원 이탈 | `IN_PROGRESS` & 참가자 4명 모두 체크아웃 | `VOIDED`, 코트 반납 |
+| 결과 확정 ✅ | `COLLECTING_SCORES` & `ended_at + 10분` 지남 | 입력값 모두 같음 → `CONFIRMED` + MMR 반영<br>다름 → `DISPUTED` + 입력자에게 푸시<br>0건 → `VOIDED` |
+| 플레이어 해제 ✅ | 위와 같은 시점 | 그 게임의 `AWAITING_RESULT` 참가자 → `RESTING` |
+| 불일치 마감 ✅ | `DISPUTED` & `ended_at + 20분` 지남 | 그 사이 모두 같아졌으면 `CONFIRMED`, 아니면 `VOIDED` |
+| 방치된 게임 ✅ | `IN_PROGRESS` & `started_at + 40분` 지남 | `VOIDED`, 코트 반납, 참가자 → `RESTING` |
+| 전원 이탈 (구현 안 함) | `IN_PROGRESS` & 참가자 4명 모두 체크아웃 | 게임 중(`PLAYING`)에는 체크아웃할 수 없어서 생기지 않음 → 40분 방치 규칙으로 처리됨 |
 | 자동 체크아웃 ✅ | `last_active_at + 90분` 지남 & `PLAYING` 아님 | `CHECKED_OUT` (체크아웃 API와 같은 처리: 대기 중이면 대기열 취소, 코트 대기 중이면 게임 해체) |
 | 매칭 재시도 ✅ | 대기자 또는 코트 대기 게임이 있는 체육관 (15초마다) | 코트 배정 + 매칭 시도 (대기열 진입·게임 해체 직후에도 실행) |
 
@@ -354,4 +368,4 @@
 
 ## 9. 아직 정하지 않은 것
 
-1. MMR 계산식 (Elo 기준, K값)
+- (현재 없음)
