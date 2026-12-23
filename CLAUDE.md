@@ -1,0 +1,94 @@
+# CLAUDE.md
+
+배드민턴 현장 매칭 앱. 체육관에 체크인한 사람들끼리 실력(MMR)과 게임 모드에 맞춰 4명을 자동 매칭하고 빈 코트까지 배정한다. "롤처럼 원할 때 바로 매칭해서 치는 문화"가 목표.
+처음엔 포트폴리오용이었지만 **지금 목표는 실제 상용화**다.
+
+## 작업자(정우)에 대해
+
+- 답변은 **한국어**로.
+- Java/Spring은 처음 쓰는 단계. 지금은 **Claude가 빠르게 직접 구현**하고, 정우가 이해 안 되는 부분을 물으면 그때 **기초 개념부터 단계적으로** 설명한다. 묻지 않은 긴 강의는 하지 않는다.
+- 설계를 바꾸는 결정(규칙, 상태, API 모양)은 임의로 하지 말고 먼저 묻는다. 구현 세부(클래스 구조, 쿼리 방식)는 알아서 정하고 짧게 알린다.
+
+## 기술 스택
+
+| 영역 | 기술 |
+|---|---|
+| 서버 | Spring Boot **4.1** + Java 21, Gradle (`server/`) |
+| DB | PostgreSQL 17 (로컬은 `server/compose.yaml`, `docker compose up -d`) |
+| 마이그레이션 | Flyway (`server/src/main/resources/db/migration`) |
+| 앱 | Flutter (Android + iOS), 아직 시작 전 (`app/` 예정) |
+| 푸시 | Firebase Cloud Messaging, 아직 시작 전 |
+
+Spring Boot 4는 인터넷 자료 대부분(3.x)과 의존성 이름 등이 다르다. 예: `spring-boot-starter-web` → `spring-boot-starter-webmvc`. 막히면 4.x 기준으로 확인할 것.
+
+## 명령어 (`server/`에서)
+
+```bash
+docker compose up -d     # 로컬 DB
+./gradlew test           # 테스트 (DB가 켜져 있어야 함)
+./gradlew bootRun        # 서버 실행 (localhost:8080)
+./gradlew compileJava    # 컴파일만
+```
+수동 API 테스트 요청은 `server/http/*.http` (IntelliJ HTTP 클라이언트).
+
+## 설계 문서 (`docs/`)
+
+- `docs/API 명세.md` — **API를 바꾸거나 구현하면 같은 PR에서 반드시 업데이트** (구현된 항목에 ✅ 표시)
+- `docs/diagram/*.drawio` — 유스케이스, 플로우차트(체육관 등록/체크인/매칭), 상태 다이어그램(사용자/게임/코트), ERD, 시퀀스(매칭/점수/스케줄러)
+- `docs/시나리오.docx` — 초기 문제 정의
+
+## 확정된 도메인 규칙 (바꾸려면 정우에게 먼저 확인)
+
+- **체육관**: 누구나 등록, 자동 승인. 위도·경도 ±0.0005도(약 50m) 안에 이미 있으면 `DUPLICATE_GYM`. 등록자가 관리자(`gym_managers`). 관리자도 일반 플레이어 기능을 모두 씀(모드 전환 없음, 권한만 추가). 코트 점검 기능 없음.
+- **체크인**: 운영 시간(Asia/Seoul, 자정 넘김·24시간 지원) + GPS 반경 안에서만. 위치는 **체크인할 때 한 번만** 확인(heartbeat·백그라운드 위치 추적 없음). 사용자당 진행 중인 체크인 1개.
+- **자동 체크아웃**: `last_active_at`(체크인·매칭 시작·게임 시작 때 갱신) 후 **90분**. 게임 중이면 제외.
+- **급수/MMR**: 가입 시 급수(BEGINNER/D/C/B/A, **수정 불가**)로 초기 MMR(800/1000/1200/1400/1600). 이후 매칭은 MMR만 사용. 배치고사·승급전·강등 없음.
+- **게임 모드**: 남복 / 여복 / 혼복(팀마다 남녀 1명씩) / 성별 무관(성별 구성 제한 없음, **MMR로만 균형**). 매칭 시작 시 **복수 선택**. 성별과 안 맞는 모드는 거부.
+- **매칭**: 매칭되면 코트 대기 → **빈 코트가 배정되는 순간 바로 게임 시작**(시작 버튼·수락 단계 없음).
+- **불참**: 게임 시작 후 **3~10분** 사이에만 신고 가능 → 게임 폐기(CANCELLED), 코트 반납, 불참자는 휴식, 나머지는 원래 대기 순번 유지하고 다시 매칭 대기.
+- **점수**: 4명 모두 입력 가능(1인 1회, 수정은 PUT). **첫 점수 제출 = 게임 종료**(코트 반납, 다음 대기 게임에 코트 배정). 첫 제출 후 10분 → 입력값이 모두 같으면 확정(1명만 입력해도 확정) + MMR 반영, 다르면 불일치 알림 후 10분 수정 대기 → 일치하면 확정, 아니면 무효. 입력 0건이면 무효.
+- **다음 게임**: 점수를 내야 다시 매칭 가능(결과 입력 중에는 매칭 시작 불가). 단 첫 제출 후 10분이 지나면 안 낸 사람도 휴식으로 풀림. "계속 매칭" 기능 없음(게임 후 항상 휴식).
+- **방치된 게임**: 점수 제출 없이 시작 후 40분 초과, 또는 4명 모두 체크아웃 → 무효, 코트 반납.
+- **MVP 제외**: 상호 평가, 점수 이의 제기 별도 기능, 체육관 전광판 화면.
+
+## 상태 (DB 값 = 상태 다이어그램)
+
+- `check_ins.status`(사용자): RESTING / QUEUED / MATCHED / PLAYING / AWAITING_RESULT / CHECKED_OUT
+- `games.status`: WAITING_COURT / IN_PROGRESS / COLLECTING_SCORES / DISPUTED / CONFIRMED / VOIDED / CANCELLED
+- `courts.status`: AVAILABLE / IN_USE (게임 상태에 따라 서버만 바꿈)
+- `queue_entries.status`: WAITING / MATCHED / CANCELLED
+
+## 코드 규칙
+
+- 패키지: 기능별 `io.github.leejeongwoo1.badminton.{user,gym,checkin,...}`, 공통은 `global/{config,error}`. 각 기능은 Entity / Repository / Service / Controller / `dto/`(record).
+- 엔티티: `@NoArgsConstructor(access = PROTECTED)` + `static create(...)` 생성 메서드. setter 없음. enum은 `@Enumerated(STRING)`. 시각은 `Instant`(DB `TIMESTAMPTZ`), 현지 시각이 필요하면 주입받은 `Clock`(Asia/Seoul) 사용.
+- 컬럼 이름 자동 변환이 어긋나는 경우(`authRadiusM` 등)는 `@Column(name=...)` 명시. `ddl-auto=validate`라 어긋나면 서버 시작 시 실패한다.
+- **상태 변경은 항상 조건부 UPDATE**: `UPDATE ... SET status = :next WHERE id = :id AND status IN (:allowed)` → 바뀐 행 0개면 `409`. 동시 요청은 이 방식으로 하나만 성공. 여러 엔티티를 함께 바꾸면 `@Transactional`.
+- 1차 검사(exists) + DB 제약(UNIQUE/부분 인덱스)으로 최종 보장, `DataIntegrityViolationException`을 `BusinessException`으로 변환.
+- 에러: `ErrorCode` enum에 추가 → `throw new BusinessException(ErrorCode.X)` → `GlobalExceptionHandler`가 `{ "code", "message" }`로 응답. 메시지는 사용자에게 보일 한국어 존댓말.
+- **Flyway: 이미 적용된 `V1__...sql`은 절대 수정 금지.** 스키마 변경은 `V2__설명.sql`처럼 새 파일.
+- 테스트: `@SpringBootTest @Transactional`로 실제 DB 사용. **개발 DB를 수동 테스트와 공유**하므로 테스트 데이터는 UUID 접미사 등으로 이메일·닉네임·좌표가 겹치지 않게 만든다. 운영 시간 의존 테스트는 24시간 체육관(00:00~00:00) 사용.
+- 사용자 식별은 로그인 구현 전까지 임시로 `@RequestHeader("X-User-Id")`.
+
+## Git 작업 방식
+
+- GitHub: `leejeongwoo1/badminton-app` (public). `main`은 항상 동작하는 상태.
+- 흐름: 이슈 생성(`gh issue create`) → `feat/xxx` 브랜치 → 커밋 → PR(본문에 `Closes #번호`) → `gh pr merge --squash --delete-branch`.
+- 커밋 메시지: Conventional Commits + 한국어. `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
+- PR 전에 `./gradlew test` 통과 확인. 비밀 정보(키, 실제 비밀번호, `google-services.json` 등)는 절대 커밋 금지(`.gitignore` 참고).
+
+## 진행 상황 / 다음 할 일
+
+완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃(`feat/check-in`, PR 전).
+
+다음 순서:
+1. **로그인(JWT)** — Spring Security, access/refresh 토큰, `X-User-Id` 헤더를 인증 사용자로 교체
+2. **매칭** — 대기열 진입/취소(모드 복수 선택, 성별 검증), 매처(체육관별, 모드·MMR·대기 시간 고려), 코트 배정 = 게임 시작. 이때 체크아웃 허용 상태에 QUEUED(대기열 취소)·MATCHED(게임 해체) 처리 추가
+3. **게임 결과** — 불참 신고, 점수 제출(21점제 검증), 결과 확정 스케줄러, MMR(Elo 계열), 40분 방치 무효
+4. **`GET /me/current`** — 앱 메인 화면용 통합 조회
+5. **푸시(FCM)**
+6. **Flutter 앱**
+7. **배포** (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리)
+8. **출시 준비** — 스토어 등록, 이용약관·개인정보처리방침, 위치기반서비스사업자 신고 확인
+
+알려진 개선 과제: 테스트용 DB 분리(Testcontainers), 대기열 성능이 문제 되면 Redis 검토.
