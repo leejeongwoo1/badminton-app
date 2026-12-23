@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.game;
 
+import io.github.leejeongwoo1.badminton.game.dto.GameDetailResponse;
 import io.github.leejeongwoo1.badminton.game.dto.NoShowRequest;
 import io.github.leejeongwoo1.badminton.game.dto.ScoreRequest;
 import io.github.leejeongwoo1.badminton.game.dto.ScoreResponse;
@@ -8,6 +9,7 @@ import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -21,6 +23,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class GameController {
 
     private final GameResultService gameResultService;
+    private final GameQueryService gameQueryService;
+
+    /** GET /api/v1/games/{gameId} : 게임 상세 (참가자만) */
+    @GetMapping
+    public ResponseEntity<GameDetailResponse> getDetail(@CurrentUserId Long userId, @PathVariable Long gameId) {
+        return ResponseEntity.ok(gameQueryService.getDetail(userId, gameId));
+    }
 
     /** POST /api/v1/games/{gameId}/no-shows : 불참 신고 */
     @PostMapping("/no-shows")

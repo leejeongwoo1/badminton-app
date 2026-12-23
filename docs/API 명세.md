@@ -158,14 +158,14 @@
   - `MATCHED`면 **게임 해체**(게임 `WAITING_COURT` → `CANCELLED`), 나머지 3명은 **원래 대기 순번 그대로** 매칭 대기(`QUEUED`)로 복귀
 - 에러: `409 CANNOT_CHECK_OUT` (게임 중에는 나가기 불가, 코트 대기 중이었는데 그 사이 코트가 배정된 경우 포함)
 
-### `GET /me/current` 내 현재 상황 (앱 메인 화면용)
+### `GET /me/current` 내 현재 상황 (앱 메인 화면용) ✅ 구현됨
 
-앱을 열거나 푸시를 받았을 때 이것 하나로 화면을 그린다.
+앱을 열거나 푸시를 받았을 때 이것 하나로 화면을 그린다. **항상 200**, 해당 없는 항목은 `null` (키는 항상 있음).
 
 ```json
 {
   "checkIn": { "checkInId": 55, "gymId": 3, "gymName": "OO체육관",
-               "status": "PLAYING" },
+               "status": "PLAYING", "checkedInAt": "..." },
   "queue":   null,
   "game": {
     "gameId": 301, "mode": "MIXED_DOUBLES", "status": "IN_PROGRESS",
@@ -176,6 +176,13 @@
   "pendingResultGameId": null
 }
 ```
+
+| 항목 | 언제 값이 있나 |
+|---|---|
+| `checkIn` | 체크인 중 (체크인 안 했으면 4개 모두 `null`) |
+| `queue` | `QUEUED`일 때: `{ "queueEntryId", "modes": [...], "enqueuedAt" }` |
+| `game` | `MATCHED`(코트 대기: `courtNumber`·`startedAt`은 `null`) / `PLAYING` / `AWAITING_RESULT`일 때 그 게임 |
+| `pendingResultGameId` | `AWAITING_RESULT`일 때 점수를 내야 하는 게임 번호 |
 
 ---
 
@@ -221,9 +228,25 @@
 
 ## 5. 게임
 
-### `GET /games/{gameId}` 게임 상세
+### `GET /games/{gameId}` 게임 상세 ✅ 구현됨
 
-`GET /me/current`의 `game`과 같은 형식 + 점수 제출 현황
+- **그 게임 참가자만** (`403 NOT_PARTICIPANT`), 없으면 `404 GAME_NOT_FOUND`
+- `GET /me/current`의 `game` + 결과 정보 + **점수 제출 현황(모두의 점수 공개)**
+
+```json
+{
+  "gameId": 301, "mode": "ANY", "status": "COLLECTING_SCORES", "courtNumber": 2,
+  "startedAt": "...", "endedAt": "...", "resultDeadline": "...",
+  "teamAScore": null, "teamBScore": null,
+  "teamA": [{ "userId": 1, "nickname": "정우", "noShow": false, "mmrBefore": null, "mmrAfter": null }, ...],
+  "teamB": [...],
+  "submissions": [{ "userId": 1, "teamAScore": 21, "teamBScore": 18, "updatedAt": "..." }]
+}
+```
+
+- `teamAScore`·`teamBScore`, 참가자의 `mmrBefore`·`mmrAfter`: 확정(`CONFIRMED`)됐을 때만
+- `resultDeadline`: 점수 입력 대기(첫 제출 + 10분)·불일치(+ 20분) 중에만
+- `submissions`: 제출 순서대로
 
 ### 게임 시작 (API 없음)
 
