@@ -34,7 +34,15 @@ public enum ErrorCode {
     OUT_OF_RANGE(HttpStatus.FORBIDDEN, "체육관 근처에서만 체크인할 수 있어요."),
     ALREADY_CHECKED_IN(HttpStatus.CONFLICT, "이미 체크인되어 있어요."),
     NOT_CHECKED_IN(HttpStatus.NOT_FOUND, "체크인되어 있지 않아요."),
-    CANNOT_CHECK_OUT(HttpStatus.CONFLICT, "지금 상태에서는 나갈 수 없어요. (게임 중 등)");
+    CANNOT_CHECK_OUT(HttpStatus.CONFLICT, "지금 상태에서는 나갈 수 없어요. (게임 중 등)"),
+
+    // 매칭
+    EMPTY_MODES(HttpStatus.BAD_REQUEST, "게임 모드를 하나 이상 골라 주세요."),
+    INVALID_MODE_FOR_GENDER(HttpStatus.BAD_REQUEST, "성별과 맞지 않는 게임 모드예요."),
+    NOT_RESTING(HttpStatus.CONFLICT, "휴식 중일 때만 매칭을 시작할 수 있어요."),
+    RESULT_PENDING(HttpStatus.CONFLICT, "이전 게임 점수를 먼저 입력해 주세요."),
+    NOT_QUEUED(HttpStatus.CONFLICT, "매칭 대기 중이 아니에요."),
+    ALREADY_MATCHED(HttpStatus.CONFLICT, "이미 매칭됐어요.");
 
     private final HttpStatus status;
     private final String message;
