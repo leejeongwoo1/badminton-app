@@ -1,0 +1,67 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# 같은 PR에 새 커밋이 오면 이전 실행은 취소
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: 서버 테스트
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Testcontainers가 러너의 Docker로 postgres:17을 띄운다 (개발 DB 불필요)
+      - run: ./gradlew test
+
+      - name: 실패하면 테스트 리포트 올리기
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: server-test-report
+          path: server/build/reports/tests/test
+          retention-days: 7
+
+  app:
+    name: 앱 analyze·test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      # 진짜 Firebase 설정은 저장소에 없다(.gitignore) → 가짜 값 파일로 대신
+      - name: CI용 firebase_options.dart 넣기
+        run: test -f lib/firebase_options.dart || cp ../.github/ci/firebase_options.dart lib/firebase_options.dart
+
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test

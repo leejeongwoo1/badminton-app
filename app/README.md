@@ -6,6 +6,7 @@ Android 전용 (iOS는 보류). 패키지 이름은 임시로 `com.badmintonmatc
 
 Firebase 설정 파일은 저장소에 없다 (`android/app/google-services.json`, `lib/firebase_options.dart`, `.gitignore`).
 Firebase 프로젝트에 접근 권한이 있는 계정으로 다시 만든다.
+(CI는 진짜 파일 대신 `.github/ci/firebase_options.dart`의 가짜 값으로 analyze·test만 돌린다. `DefaultFirebaseOptions` 모양이 바뀌면 그 파일도 맞춰야 한다.)
 
 ```bash
 npm i -g firebase-tools && firebase login
