@@ -17,7 +17,7 @@
 | DB | PostgreSQL 17 (로컬은 `server/compose.yaml`, `docker compose up -d`) |
 | 마이그레이션 | Flyway (`server/src/main/resources/db/migration`) |
 | 앱 | Flutter (Android + iOS), 아직 시작 전 (`app/` 예정) |
-| 푸시 | Firebase Cloud Messaging, 아직 시작 전 |
+| 푸시 | Firebase Cloud Messaging (`firebase-admin`). 키(`FCM_CREDENTIALS_FILE`)가 없으면 로그만 남김 |
 
 Spring Boot 4는 인터넷 자료 대부분(3.x)과 의존성 이름 등이 다르다. 예: `spring-boot-starter-web` → `spring-boot-starter-webmvc`. 막히면 4.x 기준으로 확인할 것.
 
@@ -69,6 +69,7 @@ docker compose up -d     # 로컬 DB
 - 엔티티: `@NoArgsConstructor(access = PROTECTED)` + `static create(...)` 생성 메서드. setter 없음. enum은 `@Enumerated(STRING)`. 시각은 `Instant`(DB `TIMESTAMPTZ`), 현지 시각이 필요하면 주입받은 `Clock`(Asia/Seoul) 사용.
 - 컬럼 이름 자동 변환이 어긋나는 경우(`authRadiusM` 등)는 `@Column(name=...)` 명시. `ddl-auto=validate`라 어긋나면 서버 시작 시 실패한다.
 - **잠금 순서는 항상 체육관 → 게임**: 매칭·코트 배정·게임 해체·코트 반납(첫 점수 제출, 불참 신고, 40분 방치)은 `GymRepository.lockById`(SELECT FOR UPDATE)로 체육관을 먼저 잠그고 실행. 점수 수정·확정은 `GameRepository.lockById`로 게임만 잠금. 코트를 반납하면 `MatchingRequestedEvent` 발행.
+- **푸시**: 상태를 바꾸는 트랜잭션 안에서 `PushEvent`를 발행 → `PushNotifier`가 커밋 후 비동기 발송. 테스트는 `@RecordApplicationEvents`로 발행을 확인.
 - **상태 변경은 항상 조건부 UPDATE**: `UPDATE ... SET status = :next WHERE id = :id AND status IN (:allowed)` → 바뀐 행 0개면 `409`. 동시 요청은 이 방식으로 하나만 성공. 여러 엔티티를 함께 바꾸면 `@Transactional`.
 - 1차 검사(exists) + DB 제약(UNIQUE/부분 인덱스)으로 최종 보장, `DataIntegrityViolationException`을 `BusinessException`으로 변환.
 - 에러: `ErrorCode` enum에 추가 → `throw new BusinessException(ErrorCode.X)` → `GlobalExceptionHandler`가 `{ "code", "message" }`로 응답. 메시지는 사용자에게 보일 한국어 존댓말.
@@ -85,12 +86,11 @@ docker compose up -d     # 로컬 DB
 
 ## 진행 상황 / 다음 할 일
 
-완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`.
+완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`).
 
 다음 순서:
-1. **푸시(FCM)** — 매칭 성사·게임 시작 알림(`MatchingService`의 로그 지점), 결과 관련 알림은 `GameResultService`의 `TODO(FCM)` 위치
-2. **Flutter 앱**
-3. **배포** (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리 — `DB_PASSWORD`, `JWT_SECRET`(32바이트 이상, 기본값은 로컬용이라 반드시 교체))
-4. **출시 준비** — 스토어 등록, 이용약관·개인정보처리방침, 위치기반서비스사업자 신고 확인
+1. **Flutter 앱** — 시작 전에 정우가 Firebase 프로젝트 생성(Android·iOS 앱 등록, 서비스 계정 키 발급). FCM 등록 토큰(`getToken`) 대신 설치 ID(FID) 방식을 쓸지 확인(`FcmPushSender` 주석)
+2. **배포** (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리 — `DB_PASSWORD`, `JWT_SECRET`(32바이트 이상, 기본값은 로컬용이라 반드시 교체), `FCM_CREDENTIALS_FILE`(서비스 계정 키 파일 경로))
+3. **출시 준비** — 스토어 등록, 이용약관·개인정보처리방침, 위치기반서비스사업자 신고 확인
 
 알려진 개선 과제: 테스트용 DB 분리(Testcontainers), 대기열 성능이 문제 되면 Redis 검토.

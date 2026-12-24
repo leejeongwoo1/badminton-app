@@ -25,6 +25,7 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security'
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'	// JWT 발급·검증 (Nimbus)
 	implementation 'org.flywaydb:flyway-database-postgresql'
+	implementation 'com.google.firebase:firebase-admin:9.12.0'	// 푸시(FCM) 발송
 	compileOnly 'org.projectlombok:lombok'
 	runtimeOnly 'org.postgresql:postgresql'
 	annotationProcessor 'org.projectlombok:lombok'

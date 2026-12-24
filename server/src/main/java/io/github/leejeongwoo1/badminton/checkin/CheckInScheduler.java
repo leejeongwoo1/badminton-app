@@ -24,7 +24,7 @@ public class CheckInScheduler {
         // 대기 중·코트 대기 중은 대기열 취소·게임 해체가 함께 필요해서 한 명씩 (각자 별도 트랜잭션)
         for (Long userId : checkInService.findInactiveQueuedUserIds(now)) {
             try {
-                checkInService.checkOut(userId);
+                checkInService.autoCheckOut(userId);
                 count++;
             } catch (BusinessException e) {
                 log.debug("자동 체크아웃 건너뜀 userId={}: {}", userId, e.getErrorCode());
