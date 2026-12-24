@@ -41,7 +41,7 @@
 
 - `grade`: `BEGINNER | D | C | B | A` — **가입 시 1회, 수정 불가**
 - `mmr` 초기값 = 급수별 기준값 (예: 초심 800 / D 1000 / C 1200 / B 1400 / A 1600)
-- 에러: `409 DUPLICATE_EMAIL`, `409 DUPLICATE_NICKNAME`
+- 에러: `400 RESERVED_EMAIL`(개발용 봇 도메인 `@bot.local`), `409 DUPLICATE_EMAIL`, `409 DUPLICATE_NICKNAME`
 
 ### 인증 방식 ✅ 구현됨
 
@@ -411,6 +411,37 @@
 
 ---
 
-## 9. 아직 정하지 않은 것
+## 9. 개발용 (local 프로필 전용)
+
+`local` 프로필에서만 등록된다(`./gradlew bootRun`은 기본으로 `local`). **그 밖의 환경(운영 포함)에서는 경로가 없어 `404`.** 로그인 토큰 필요.
+봇은 이메일 `bot-…@bot.local`인 실제 사용자로, 사람과 똑같은 체크인·매칭·점수 로직을 탄다(로그인은 불가).
+
+### `POST /dev/gyms/{gymId}/bots` 봇 추가 ✅ 구현됨 (201)
+봇 N명을 만들어 그 체육관에 체크인(GPS·운영 시간 검사 생략)시키고 매칭 대기열에 넣는다.
+```json
+// 요청 (count 말고는 생략 가능)
+{ "count": 3, "gender": "MALE", "grade": "C", "modes": ["ANY"], "scoreMode": "AGREE" }
+// 응답
+{ "bots": [ { "userId": 101, "nickname": "봇1a2b3c4d", "gender": "MALE", "grade": "C", "mmr": 1200,
+              "modes": ["ANY"], "scoreMode": "AGREE" } ] }
+```
+- `count` 1~20. `gender`·`grade` 생략 시 봇마다 무작위(성별은 고른 모드를 모두 쓸 수 있는 쪽), `modes` 생략 시 성별에 맞는 모드 전부
+- `scoreMode`(기본 `AGREE`): 게임 시작 후 `bot.score-delay`(기본 2분)가 지나면 봇이 점수를 낸다
+  - `AGREE`: 이미 누가 냈으면 같은 점수, 아니면 무작위 유효 점수 → 확정 흐름
+  - `RANDOM`: 봇마다 무작위 → 불일치(DISPUTED) 흐름
+  - `NONE`: 내지 않음 → 10분 뒤 휴식·무효 흐름
+- 게임 후 휴식이 되면 10초 안에 같은 모드로 **자동으로 다시 대기**(봇만 예외)
+- 봇 설정(모드·scoreMode)은 메모리에 둔다 → 서버를 다시 켜면 기본값(성별에 맞는 모드 전부, AGREE)
+- 에러: `400 INVALID_REQUEST`(count), `400 EMPTY_MODES`, `400 INVALID_MODE_FOR_GENDER`, `404 GYM_NOT_FOUND`
+
+### `DELETE /dev/gyms/{gymId}/bots` 봇 내보내기 ✅ 구현됨
+그 체육관의 봇을 모두 체크아웃한다. 게임 중인 봇은 건너뛴다.
+```json
+{ "checkedOut": 2, "skipped": 4 }
+```
+
+---
+
+## 10. 아직 정하지 않은 것
 
 - (현재 없음)

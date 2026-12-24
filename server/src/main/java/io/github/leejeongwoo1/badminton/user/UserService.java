@@ -19,6 +19,10 @@ public class UserService {
 
     @Transactional
     public SignupResponse signup(SignupRequest request) {
+        // 개발용 봇 계정 도메인은 사람이 쓸 수 없다
+        if (BotAccounts.isBotEmail(request.email())) {
+            throw new BusinessException(ErrorCode.RESERVED_EMAIL);
+        }
         // 1차 검사: 친절한 에러 메시지를 위해 미리 확인
         if (userRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
