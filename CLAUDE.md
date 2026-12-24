@@ -85,7 +85,7 @@ docker compose up -d     # 로컬 DB
 - GitHub: `leejeongwoo1/badminton-app` (public). `main`은 항상 동작하는 상태.
 - 흐름: 이슈 생성(`gh issue create`) → `feat/xxx` 브랜치 → 커밋 → PR(본문에 `Closes #번호`) → `gh pr merge --squash --delete-branch`.
 - 커밋 메시지: Conventional Commits + 한국어. `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
-- PR 전에 `./gradlew test` 통과 확인. 비밀 정보(키, 실제 비밀번호, `google-services.json` 등)는 절대 커밋 금지(`.gitignore` 참고).
+- PR 전에 `./gradlew test`(앱을 바꿨으면 `flutter analyze`·`flutter test`도) 통과 확인. PR·main push마다 GitHub Actions(`.github/workflows/ci.yml`)가 서버 테스트와 앱 analyze·test를 돌린다 — 머지 전 CI 통과 확인. CI에는 Firebase 설정 파일이 없어 `.github/ci/firebase_options.dart`(가짜 값)를 복사해 쓴다. 비밀 정보(키, 실제 비밀번호, `google-services.json` 등)는 절대 커밋 금지(`.gitignore` 참고).
 
 ## 진행 상황 / 다음 할 일
 
