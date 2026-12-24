@@ -132,9 +132,7 @@ class _SignupScreenState extends State<SignupScreen> {
                 if (_submitted && _gender == null) Text('성별을 골라 주세요.', style: TextStyle(color: errorColor)),
                 Text('급수 (가입 후 바꿀 수 없어요)', style: Theme.of(context).textTheme.titleSmall),
                 SegmentedButton<Grade>(
-                  segments: [
-                    for (final g in Grade.values) ButtonSegment(value: g, label: Text(g.label)),
-                  ],
+                  segments: [for (final g in Grade.values) ButtonSegment(value: g, label: Text(g.label))],
                   selected: {?_grade},
                   emptySelectionAllowed: true,
                   showSelectedIcon: false,

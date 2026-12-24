@@ -81,4 +81,12 @@ public interface QueueEntryRepository extends JpaRepository<QueueEntry, Long> {
                and q.status = io.github.leejeongwoo1.badminton.queue.QueueEntryStatus.MATCHED
             """)
     int returnToWaiting(@Param("gameId") Long gameId);
+
+    /** 체육관에서 지금 매칭을 기다리는 사람 수 */
+    @Query("""
+            select count(q) from QueueEntry q, io.github.leejeongwoo1.badminton.checkin.CheckIn c
+            where q.checkInId = c.id and c.gymId = :gymId
+              and q.status = io.github.leejeongwoo1.badminton.queue.QueueEntryStatus.WAITING
+            """)
+    long countWaitingByGymId(@Param("gymId") Long gymId);
 }

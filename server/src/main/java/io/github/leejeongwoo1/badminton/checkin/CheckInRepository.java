@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.checkin;
 
+import io.github.leejeongwoo1.badminton.gym.GymCount;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -95,4 +96,11 @@ public interface CheckInRepository extends JpaRepository<CheckIn, Long> {
                             @Param("to") CheckInStatus to);
 
     List<CheckIn> findByUserIdInAndCheckedOutAtIsNull(Collection<Long> userIds);
+
+    /** 체육관별 지금 체크인한 인원 (체크아웃 안 한 체크인) */
+    @Query("""
+            select new io.github.leejeongwoo1.badminton.gym.GymCount(c.gymId, count(c))
+            from CheckIn c where c.gymId in :gymIds and c.checkedOutAt is null group by c.gymId
+            """)
+    List<GymCount> countActiveByGymIds(@Param("gymIds") Collection<Long> gymIds);
 }

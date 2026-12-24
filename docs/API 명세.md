@@ -100,24 +100,39 @@
 
 ## 2. 체육관 조회
 
-### `GET /gyms?lat={lat}&lng={lng}&radiusKm=5` 주변 체육관 목록
+### `GET /gyms?lat={lat}&lng={lng}&radiusKm=5` 주변 체육관 목록 ✅ 구현됨
 
 ```json
-[{ "gymId": 3, "name": "OO체육관", "distanceM": 420,
+[{ "gymId": 3, "name": "OO체육관", "address": "경기도 용인시 기흥구",
+   "latitude": 37.2410, "longitude": 127.0800, "distanceM": 420,
    "openTime": "06:00", "closeTime": "22:00", "isOpenNow": true,
    "courtCount": 6, "checkedInCount": 14 }]
 ```
 
-### `GET /gyms/{gymId}/status` 체육관 현황
+- 가까운 순, 최대 50개. `radiusKm` 기본 5, 0 초과 20 이하
+- `latitude`·`longitude`는 지도 핀 표시용, `checkedInCount` = 지금 체크인한 인원
+- 에러: `lat`·`lng` 중 하나만 있음, 범위 밖, `radiusKm` 범위 밖 → `400 INVALID_REQUEST`
+
+### `GET /gyms?query={검색어}` 체육관 이름 검색 ✅ 구현됨
+
+- 위치 권한이 없는 사용자용. 이름에 검색어가 들어간 체육관(대소문자 무시), 이름 순, 최대 50개
+- 응답 모양은 주변 목록과 같고 `distanceM`은 `null`. `lat`·`lng`를 같이 보내면 거리를 채운다(반경 제한 없음)
+- 검색어는 앞뒤 공백 제거 후 1~50자, 아니면 `400 INVALID_REQUEST`. `query`가 있으면 `radiusKm`는 무시
+
+### `GET /gyms/{gymId}/status` 체육관 현황 ✅ 구현됨
 
 ```json
 { "gymId": 3, "checkedInCount": 14, "waitingCount": 5,
   "courts": [
-    { "courtNumber": 1, "status": "IN_USE", "startedAt": "..." },
-    { "courtNumber": 2, "status": "IN_USE", "startedAt": "..." },
-    { "courtNumber": 3, "status": "AVAILABLE" } ],
+    { "courtNumber": 1, "status": "IN_USE", "startedAt": "2026-12-24T10:05:00Z" },
+    { "courtNumber": 2, "status": "IN_USE", "startedAt": "2026-12-24T10:12:00Z" },
+    { "courtNumber": 3, "status": "AVAILABLE", "startedAt": null } ],
   "waitingGames": 1 }
 ```
+
+- `waitingCount` = 매칭 대기열에서 기다리는 사람 수, `waitingGames` = 매칭됐지만 빈 코트를 기다리는 게임 수
+- `startedAt`은 게임 중인 코트만 (첫 점수 제출 = 게임 종료 = 코트 반납이므로 `IN_PROGRESS` 게임의 시작 시각)
+- 에러: `404 GYM_NOT_FOUND`
 
 ---
 
@@ -129,7 +144,7 @@
 
 ```json
 // request
-{ "lat": 37.24, "lng": 127.08 }
+{ "latitude": 37.24, "longitude": 127.08 }
 // 201 response
 { "checkInId": 55, "gymId": 3, "status": "RESTING" }
 ```

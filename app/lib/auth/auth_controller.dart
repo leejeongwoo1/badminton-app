@@ -57,7 +57,9 @@ class AuthController extends ChangeNotifier {
 
   Future<void> login({required String email, required String password}) async {
     final json = await _api.postPublic('/auth/login', {'email': email, 'password': password});
-    await _tokenStore.save(Tokens(accessToken: json!['accessToken'] as String, refreshToken: json['refreshToken'] as String));
+    await _tokenStore.save(
+      Tokens(accessToken: json!['accessToken'] as String, refreshToken: json['refreshToken'] as String),
+    );
     sessionMessage = null;
     _setStatus(AuthStatus.loggedIn);
   }

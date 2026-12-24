@@ -1,0 +1,148 @@
+import 'package:badminton_app/auth/token_store.dart';
+import 'package:badminton_app/location/location_service.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'support/fakes.dart';
+
+const loggedIn = Tokens(accessToken: 'access', refreshToken: 'refresh');
+
+void main() {
+  testWidgets('주변 체육관 → 상세(현황) → 체크인 → 체크인 화면 → 체크아웃 → 다시 목록', (tester) async {
+    final server = FakeServer()
+      ..gyms = [gymJson(1, '가까운체육관', distanceM: 300, checkedIn: 5), gymJson(2, '먼체육관', distanceM: 2400)];
+    await pumpApp(tester, savedTokens: loggedIn, server: server);
+
+    expect(find.text('가까운체육관'), findsOneWidget);
+    expect(find.text('300m'), findsOneWidget);
+    expect(find.text('2.4km'), findsOneWidget);
+    expect(find.textContaining('체크인 5명'), findsOneWidget);
+
+    await tester.tap(find.text('가까운체육관'));
+    await tester.pumpAndSettle();
+    expect(find.text('7명'), findsOneWidget); // 체크인 인원
+    expect(find.text('12분째 게임 중'), findsOneWidget);
+    expect(find.text('비어 있음'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(FilledButton, '체크인'));
+    await tester.pumpAndSettle();
+    expect(server.lastBody('POST /gyms/1/check-ins'), {'latitude': here.latitude, 'longitude': here.longitude});
+    expect(find.text('휴식 중'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '가까운체육관'), findsOneWidget);
+
+    await tester.tap(find.widgetWithText(OutlinedButton, '체크아웃'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '나가기'));
+    await tester.pumpAndSettle();
+    expect(server.calls, contains('DELETE /check-ins/current'));
+    expect(find.text('체육관 찾기'), findsOneWidget);
+  });
+
+  testWidgets('체크인 거부(반경 밖)는 서버 메시지를 보여 주고 목록에 머문다', (tester) async {
+    final server = FakeServer()
+      ..gyms = [gymJson(1, '체육관', distanceM: 300)]
+      ..checkInError = {'code': 'OUT_OF_RANGE', 'message': '체육관 근처에서만 체크인할 수 있어요.'};
+    await pumpApp(tester, savedTokens: loggedIn, server: server);
+
+    await tester.tap(find.text('체육관'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '체크인'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('체육관 근처에서만 체크인할 수 있어요.'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, '체크인'), findsOneWidget);
+  });
+
+  testWidgets('위치 권한을 거부하면 안내와 함께 이름 검색으로 찾을 수 있고, 체크인은 막힌다', (tester) async {
+    final server = FakeServer()..gyms = [gymJson(1, '강남체육관'), gymJson(2, '수원체육관')];
+    final location = FakeLocation(const LocationFailed(LocationProblem.deniedForever));
+    await pumpApp(tester, savedTokens: loggedIn, server: server, location: location);
+
+    expect(find.textContaining('위치 권한이 꺼져 있어요'), findsOneWidget);
+    expect(find.text('강남체육관'), findsNothing); // 위치가 없으면 주변 목록을 부르지 않는다
+    expect(find.textContaining('5km 안에'), findsNothing);
+    await tester.tap(find.text('설정 열기'));
+    expect(location.settingsOpened, 1);
+
+    await tester.enterText(find.byType(TextField), '수원');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(find.text('수원체육관'), findsOneWidget);
+    expect(find.text('강남체육관'), findsNothing);
+
+    await tester.tap(find.text('수원체육관'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '체크인'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('위치 권한이 꺼져 있어요'), findsOneWidget);
+    expect(server.calls.where((c) => c.endsWith('/check-ins')), isEmpty);
+  });
+
+  testWidgets('대략적인 위치만 허용하면 체크인하지 않고 정확한 위치를 켜 달라고 안내', (tester) async {
+    final server = FakeServer()..gyms = [gymJson(1, '체육관', distanceM: 300)];
+    await pumpApp(
+      tester,
+      savedTokens: loggedIn,
+      server: server,
+      location: FakeLocation(const LocationOk(here, precise: false)),
+    );
+
+    expect(find.textContaining('대략적인 위치만 허용돼 있어요'), findsOneWidget);
+    await tester.tap(find.text('체육관'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '체크인'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('정확한 위치'), findsOneWidget);
+    expect(server.calls.where((c) => c.endsWith('/check-ins')), isEmpty);
+  });
+
+  testWidgets('주변에 체육관이 없으면 안내, 현재 위치로 체육관 등록(24시간) → 목록에 나타남', (tester) async {
+    final server = FakeServer();
+    await pumpApp(tester, savedTokens: loggedIn, server: server);
+    expect(find.textContaining('5km 안에 등록된 체육관이 없어요'), findsOneWidget);
+
+    await tester.tap(find.text('체육관 등록'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('현재 위치로 등록돼요'), findsOneWidget);
+
+    await fill(tester, '체육관 이름', '새체육관');
+    await fill(tester, '주소', '테스트시 새로 1');
+    await fill(tester, '코트 수', '5');
+    await tester.tap(find.text('24시간 운영'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '등록하기'));
+    await tester.tap(find.widgetWithText(FilledButton, '등록하기'));
+    await tester.pumpAndSettle();
+
+    expect(server.lastBody('POST /gyms'), {
+      'name': '새체육관',
+      'address': '테스트시 새로 1',
+      'latitude': here.latitude,
+      'longitude': here.longitude,
+      'authRadiusM': 100,
+      'openTime': '00:00',
+      'closeTime': '00:00',
+      'courtCount': 5,
+    });
+    expect(find.text('체육관 찾기'), findsOneWidget);
+    expect(find.text('새체육관'), findsOneWidget);
+  });
+
+  testWidgets('체육관 등록: 입력이 잘못되면 서버로 보내지 않는다', (tester) async {
+    final server = FakeServer();
+    await pumpApp(tester, savedTokens: loggedIn, server: server);
+    await tester.tap(find.text('체육관 등록'));
+    await tester.pumpAndSettle();
+
+    await fill(tester, '코트 수', '31');
+    await fill(tester, '체크인 인정 반경', '5');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '등록하기'));
+    await tester.tap(find.widgetWithText(FilledButton, '등록하기'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('이름을 입력해 주세요. (100자 이하)'), findsOneWidget);
+    expect(find.text('코트는 1~30면으로 입력해 주세요.'), findsOneWidget);
+    expect(find.text('반경은 10~1000m로 입력해 주세요.'), findsOneWidget);
+    expect(server.calls, isNot(contains('POST /gyms')));
+  });
+}

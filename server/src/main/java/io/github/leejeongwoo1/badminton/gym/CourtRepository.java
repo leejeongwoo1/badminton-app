@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.gym;
 
+import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -34,4 +35,11 @@ public interface CourtRepository extends JpaRepository<Court, Long> {
              where c.id = :id and c.status = io.github.leejeongwoo1.badminton.gym.CourtStatus.IN_USE
             """)
     int release(@Param("id") Long id);
+
+    /** 체육관별 코트 수 */
+    @Query("""
+            select new io.github.leejeongwoo1.badminton.gym.GymCount(c.gym.id, count(c))
+            from Court c where c.gym.id in :gymIds group by c.gym.id
+            """)
+    List<GymCount> countByGymIds(@Param("gymIds") Collection<Long> gymIds);
 }

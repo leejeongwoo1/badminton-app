@@ -1,0 +1,181 @@
+import 'dart:convert';
+
+import 'package:badminton_app/api/api_client.dart';
+import 'package:badminton_app/app_services.dart';
+import 'package:badminton_app/auth/auth_controller.dart';
+import 'package:badminton_app/auth/token_store.dart';
+import 'package:badminton_app/location/location_service.dart';
+import 'package:badminton_app/main.dart';
+import 'package:badminton_app/push/push_token_sync.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:material_ui/material_ui.dart';
+
+http.Response json(int status, Object? body) => http.Response.bytes(
+  utf8.encode(body == null ? '' : jsonEncode(body)),
+  status,
+  headers: {'content-type': 'application/json'},
+);
+
+Map<String, dynamic> gymJson(
+  int id,
+  String name, {
+  int? distanceM,
+  bool open = true,
+  int courts = 4,
+  int checkedIn = 0,
+}) => {
+  'gymId': id,
+  'name': name,
+  'address': '테스트시 $name로 1',
+  'latitude': 37.5 + id / 1000,
+  'longitude': 127.0,
+  'distanceM': distanceM,
+  'openTime': '06:00',
+  'closeTime': '22:00',
+  'isOpenNow': open,
+  'courtCount': courts,
+  'checkedInCount': checkedIn,
+};
+
+/// 가짜 서버: 받은 요청을 기록하고, 경로별로 응답한다. 체크인 상태도 흉내 낸다.
+class FakeServer {
+  final requests = <http.Request>[];
+  final users = <String, Map<String, dynamic>>{}; // email → 가입 정보
+  List<Map<String, dynamic>> gyms = [];
+
+  /// 지금 체크인한 체육관 (없으면 null)
+  Map<String, dynamic>? checkedInGym;
+
+  /// 체크인 요청에 돌려줄 에러 (null이면 성공)
+  Map<String, dynamic>? checkInError;
+
+  late final client = MockClient((req) async {
+    requests.add(req);
+    final path = req.url.path.replaceFirst('/api/v1', '');
+    final body = req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>;
+    switch ((req.method, path)) {
+      case ('POST', '/auth/signup'):
+        if (users.containsKey(body!['email'])) {
+          return json(409, {'code': 'DUPLICATE_EMAIL', 'message': '이미 가입된 이메일이에요.'});
+        }
+        users[body['email'] as String] = body;
+        return json(201, {'userId': 1, 'nickname': body['nickname'], 'grade': body['grade'], 'mmr': 1200});
+      case ('POST', '/auth/login'):
+        final user = users[body!['email']];
+        if (user == null || user['password'] != body['password']) {
+          return json(401, {'code': 'INVALID_CREDENTIALS', 'message': '이메일 또는 비밀번호가 맞지 않아요.'});
+        }
+        return json(200, {'accessToken': 'access', 'refreshToken': 'refresh'});
+      case ('GET', '/me/current'):
+        final gym = checkedInGym;
+        return json(200, {
+          'checkIn': gym == null
+              ? null
+              : {
+                  'checkInId': 1,
+                  'gymId': gym['gymId'],
+                  'gymName': gym['name'],
+                  'status': 'RESTING',
+                  'checkedInAt': '2026-12-24T01:00:00Z',
+                },
+          'queue': null,
+          'game': null,
+          'pendingResultGameId': null,
+        });
+      case ('GET', '/gyms'):
+        final query = req.url.queryParameters['query'];
+        final found = query == null ? gyms : gyms.where((g) => (g['name'] as String).contains(query)).toList();
+        return json(200, [
+          for (final g in found) {...g, if (query != null && req.url.queryParameters['lat'] == null) 'distanceM': null},
+        ]);
+      case ('POST', '/gyms'):
+        final id = gyms.length + 100;
+        gyms.add(gymJson(id, body!['name'] as String, distanceM: 0, courts: body['courtCount'] as int));
+        return json(201, {'gymId': id, 'name': body['name'], 'courtCount': body['courtCount']});
+      case ('DELETE', '/check-ins/current'):
+        checkedInGym = null;
+        return json(204, null);
+      case ('PUT', '/users/me/push-token'):
+      case ('POST', '/auth/logout'):
+        return json(204, null);
+    }
+    final checkIn = RegExp(r'^/gyms/(\d+)/check-ins$').firstMatch(path);
+    if (checkIn != null && req.method == 'POST') {
+      if (checkInError != null) return json(403, checkInError);
+      checkedInGym = gyms.firstWhere((g) => g['gymId'] == int.parse(checkIn.group(1)!));
+      return json(201, {'checkInId': 1, 'gymId': checkedInGym!['gymId'], 'status': 'RESTING'});
+    }
+    final status = RegExp(r'^/gyms/(\d+)/status$').firstMatch(path);
+    if (status != null) {
+      return json(200, {
+        'gymId': int.parse(status.group(1)!),
+        'checkedInCount': 7,
+        'waitingCount': 3,
+        'waitingGames': 1,
+        'courts': [
+          {
+            'courtNumber': 1,
+            'status': 'IN_USE',
+            'startedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 12)).toIso8601String(),
+          },
+          {'courtNumber': 2, 'status': 'AVAILABLE', 'startedAt': null},
+        ],
+      });
+    }
+    return json(404, {'code': 'NOT_FOUND', 'message': '없음'});
+  });
+
+  List<String> get calls => [for (final r in requests) '${r.method} ${r.url.path.replaceFirst('/api/v1', '')}'];
+
+  Map<String, dynamic> lastBody(String call) =>
+      jsonDecode(requests.lastWhere((r) => '${r.method} ${r.url.path.replaceFirst('/api/v1', '')}' == call).body)
+          as Map<String, dynamic>;
+}
+
+class FakeLocation implements LocationService {
+  FakeLocation(this.result);
+
+  LocationResult result;
+  int settingsOpened = 0;
+
+  @override
+  Future<LocationResult> current({bool askPermission = true}) async => result;
+
+  @override
+  Future<void> openSettings() async => settingsOpened++;
+}
+
+const here = LatLng(37.5, 127.0);
+
+Future<(FakeServer, MemoryTokenStore)> pumpApp(
+  WidgetTester tester, {
+  Tokens? savedTokens,
+  FakeServer? server,
+  LocationService? location,
+}) async {
+  server ??= FakeServer();
+  final store = MemoryTokenStore(savedTokens);
+  final api = ApiClient(httpClient: server.client, baseUrl: 'http://test/api/v1', tokenStore: store);
+  final auth = AuthController(api: api, tokenStore: store);
+  await auth.init();
+  final fid = ValueNotifier<String?>('test-fid');
+  PushTokenSync(auth: auth, fid: fid, api: api);
+  await tester.pumpWidget(
+    BadmintonApp(
+      services: AppServices(
+        api: api,
+        auth: auth,
+        location: location ?? FakeLocation(const LocationOk(here, precise: true)),
+        fid: fid,
+        lastMessage: ValueNotifier(null),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (server, store);
+}
+
+Future<void> fill(WidgetTester tester, String label, String text) =>
+    tester.enterText(find.widgetWithText(TextFormField, label), text);

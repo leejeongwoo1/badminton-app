@@ -44,16 +44,23 @@ class ApiClient {
 
   Future<Map<String, dynamic>?> postPublic(String path, Map<String, dynamic> body) async {
     final response = await _send(() => _httpClient.post(_uri(path), headers: _jsonHeaders(), body: jsonEncode(body)));
-    return _decode(response);
+    return _decode(response) as Map<String, dynamic>?;
   }
 
-  Future<Map<String, dynamic>?> get(String path) => _authed('GET', path);
+  Future<Map<String, dynamic>?> get(String path) async => await _authed('GET', path) as Map<String, dynamic>?;
 
-  Future<Map<String, dynamic>?> post(String path, [Map<String, dynamic>? body]) => _authed('POST', path, body);
+  /// 응답이 JSON 배열인 GET
+  Future<List<dynamic>> getList(String path) async => (await _authed('GET', path) as List<dynamic>?) ?? const [];
 
-  Future<Map<String, dynamic>?> put(String path, [Map<String, dynamic>? body]) => _authed('PUT', path, body);
+  Future<Map<String, dynamic>?> post(String path, [Map<String, dynamic>? body]) async =>
+      await _authed('POST', path, body) as Map<String, dynamic>?;
 
-  Future<Map<String, dynamic>?> _authed(String method, String path, [Map<String, dynamic>? body]) async {
+  Future<Map<String, dynamic>?> put(String path, [Map<String, dynamic>? body]) async =>
+      await _authed('PUT', path, body) as Map<String, dynamic>?;
+
+  Future<void> delete(String path) => _authed('DELETE', path);
+
+  Future<Object?> _authed(String method, String path, [Map<String, dynamic>? body]) async {
     var response = await _sendAuthed(method, path, body);
     if (response.statusCode == 401) {
       if (!await _refreshOnce()) {
@@ -81,23 +88,27 @@ class ApiClient {
   Future<bool> _refresh() async {
     final tokens = await _tokenStore.read();
     if (tokens == null) return false;
-    final response = await _send(() => _httpClient.post(
-          _uri('/auth/refresh'),
-          headers: _jsonHeaders(),
-          body: jsonEncode({'refreshToken': tokens.refreshToken}),
-        ));
+    final response = await _send(
+      () => _httpClient.post(
+        _uri('/auth/refresh'),
+        headers: _jsonHeaders(),
+        body: jsonEncode({'refreshToken': tokens.refreshToken}),
+      ),
+    );
     if (response.statusCode != 200) return false;
     final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
-    await _tokenStore.save(Tokens(accessToken: json['accessToken'] as String, refreshToken: json['refreshToken'] as String));
+    await _tokenStore.save(
+      Tokens(accessToken: json['accessToken'] as String, refreshToken: json['refreshToken'] as String),
+    );
     return true;
   }
 
   Uri _uri(String path) => Uri.parse('$_baseUrl$path');
 
   Map<String, String> _jsonHeaders([String? accessToken]) => {
-        'Content-Type': 'application/json',
-        if (accessToken != null) 'Authorization': 'Bearer $accessToken',
-      };
+    'Content-Type': 'application/json',
+    if (accessToken != null) 'Authorization': 'Bearer $accessToken',
+  };
 
   Future<http.Response> _send(Future<http.Response> Function() send) async {
     try {
@@ -109,10 +120,10 @@ class ApiClient {
     }
   }
 
-  Map<String, dynamic>? _decode(http.Response response) {
+  Object? _decode(http.Response response) {
     final text = utf8.decode(response.bodyBytes);
     if (response.statusCode >= 200 && response.statusCode < 300) {
-      return text.isEmpty ? null : jsonDecode(text) as Map<String, dynamic>;
+      return text.isEmpty ? null : jsonDecode(text);
     }
     try {
       final json = jsonDecode(text) as Map<String, dynamic>;
