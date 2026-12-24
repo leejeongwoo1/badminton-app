@@ -13,7 +13,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 실제 DB(docker compose의 PostgreSQL)에 붙여서 테스트한다.
+ * 실제 DB(Testcontainers의 PostgreSQL)에 붙여서 테스트한다.
  * @Transactional: 테스트가 끝나면 넣은 데이터를 롤백해서 DB를 깨끗하게 유지한다.
  */
 @SpringBootTest
@@ -46,5 +46,14 @@ class UserServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ErrorCode.DUPLICATE_EMAIL);
+    }
+
+    @Test
+    void 개발용_봇_도메인_이메일로는_가입할_수_없다() {
+        assertThatThrownBy(() -> userService.signup(
+                new SignupRequest("someone@Bot.Local", "password123", "봇흉내", Gender.MALE, Grade.C)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ErrorCode.RESERVED_EMAIL);
     }
 }

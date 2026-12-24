@@ -26,7 +26,7 @@ Spring Boot 4는 인터넷 자료 대부분(3.x)과 의존성 이름 등이 다�
 ```bash
 docker compose up -d     # 로컬 DB
 ./gradlew test           # 테스트 (Docker만 켜져 있으면 됨, 개발 DB는 안 씀)
-./gradlew bootRun        # 서버 실행 (localhost:8080)
+./gradlew bootRun        # 서버 실행 (localhost:8080, local 프로필 = 개발용 봇 API 켜짐)
 ./gradlew compileJava    # 컴파일만
 ```
 앱은 `app/`에서 `flutter run` / `flutter test` / `flutter analyze` (에뮬레이터: `flutter emulators --launch Pixel_9`).
@@ -78,6 +78,8 @@ docker compose up -d     # 로컬 DB
 - 테스트: `@SpringBootTest @Transactional`로 실제 PostgreSQL 사용. DB는 **Testcontainers**가 `./gradlew test` 실행마다 새 `postgres:17` 컨테이너를 띄워 Flyway부터 적용한다(개발 DB와 분리). `support/TestDatabase`가 `src/test/resources/META-INF/spring.factories`로 모든 스프링 테스트에 자동 연결되므로 테스트 클래스에 따로 붙일 것은 없다.
   - 한 번의 실행 안에서는 모든 테스트가 같은 컨테이너를 쓴다 → `@Transactional`로 롤백하고, 커밋이 필요한 테스트는 만든 데이터를 직접 지운다. 테스트끼리 이메일·닉네임·좌표(50m 중복 검사)가 겹치지 않게 UUID 접미사 등을 쓴다.
   - 운영 시간 의존 테스트는 24시간 체육관(00:00~00:00) 사용.
+- **개발 전용 기능**은 `dev` 패키지에 두고 모든 빈에 `@Profile("local")`(운영에선 빈이 없어 404). `BotDisabledTest`가 빠뜨림을 잡는다. local 설정은 `application-local.properties`, 운영은 local 프로필을 켜지 않는다(`bootRun`만 기본 local).
+- **개발용 봇**: `POST/DELETE /api/v1/dev/gyms/{gymId}/bots`(`server/http/bots.http`). 봇 = 이메일 `@bot.local`인 실제 사용자(회원가입은 이 도메인 거부), `BotRunner`가 10초마다 점수 제출·재대기. 혼자서 매칭·게임 흐름을 시험할 때 쓴다.
 - 사용자 식별: 컨트롤러 파라미터에 `@CurrentUserId Long userId` (access 토큰의 `sub`). 토큰 없이 허용할 경로는 `SecurityConfig`에 추가. 테스트에서 토큰이 필요하면 `AccessTokenIssuer.issue(userId)`.
 
 ## Git 작업 방식
@@ -89,7 +91,7 @@ docker compose up -d     # 로컬 DB
 
 ## 진행 상황 / 다음 할 일
 
-완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신), 앱 로그인·회원가입(토큰 저장·자동 refresh, 로그인 시 FID 서버 등록), 체육관 찾기·체크인(주변/검색 `GET /gyms`, 현황 `GET /gyms/{id}/status`, 앱 목록·지도·등록·체크인·체크아웃 화면).
+완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 개발용 봇(local 프로필), 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신), 앱 로그인·회원가입(토큰 저장·자동 refresh, 로그인 시 FID 서버 등록), 체육관 찾기·체크인(주변/검색 `GET /gyms`, 현황 `GET /gyms/{id}/status`, 앱 목록·지도·등록·체크인·체크아웃 화면).
 
 다음 순서:
 1. **Flutter 앱** — 매칭·게임·점수 화면 (네이버 지도는 Client ID 발급 후 실제 확인 필요 → `app/README.md`)

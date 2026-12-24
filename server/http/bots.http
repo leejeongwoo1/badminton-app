@@ -1,0 +1,27 @@
+### 개발용 봇 — local 프로필에서만 동작 (./gradlew bootRun 은 기본 local). 먼저 auth.http의 "로그인" 실행
+### 봇 3명 추가 (gender·grade 생략 시 무작위, modes 생략 시 성별에 맞는 모드 전부, scoreMode 기본 AGREE)
+POST http://localhost:8080/api/v1/dev/gyms/1/bots
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "count": 3,
+  "modes": ["ANY"],
+  "scoreMode": "AGREE"
+}
+
+### 불일치 흐름 테스트용: 봇마다 무작위 점수
+POST http://localhost:8080/api/v1/dev/gyms/1/bots
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "count": 4,
+  "gender": "FEMALE",
+  "grade": "C",
+  "scoreMode": "RANDOM"
+}
+
+### 그 체육관 봇 모두 체크아웃 (게임 중인 봇은 건너뜀)
+DELETE http://localhost:8080/api/v1/dev/gyms/1/bots
+Authorization: Bearer {{accessToken}}

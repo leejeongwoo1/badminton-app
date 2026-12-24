@@ -43,3 +43,9 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+// ./gradlew bootRun 은 로컬 개발용이므로 local 프로필을 기본으로 켠다 (개발용 봇 API 등).
+// SPRING_PROFILES_ACTIVE 환경 변수를 주면 그 값을 쓴다. 배포(jar 실행)에는 영향 없음.
+tasks.named('bootRun') {
+	environment 'SPRING_PROFILES_ACTIVE', System.getenv('SPRING_PROFILES_ACTIVE') ?: 'local'
+}
