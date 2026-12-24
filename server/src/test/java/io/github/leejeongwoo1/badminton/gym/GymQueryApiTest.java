@@ -55,7 +55,7 @@ class GymQueryApiTest {
 
     String token;
     Long ownerId;
-    /** 개발 DB를 수동 테스트와 같이 쓰므로, 매번 다른 곳(바다 위 임의 지점)을 중심으로 삼는다 */
+    /** 같은 실행의 다른 테스트가 만든 체육관과 겹치지 않도록, 매번 다른 곳(바다 위 임의 지점)을 중심으로 삼는다 */
     double centerLat;
     double centerLng;
     String nameTag;

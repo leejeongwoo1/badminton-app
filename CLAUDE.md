@@ -25,7 +25,7 @@ Spring Boot 4는 인터넷 자료 대부분(3.x)과 의존성 이름 등이 다�
 
 ```bash
 docker compose up -d     # 로컬 DB
-./gradlew test           # 테스트 (DB가 켜져 있어야 함)
+./gradlew test           # 테스트 (Docker만 켜져 있으면 됨, 개발 DB는 안 씀)
 ./gradlew bootRun        # 서버 실행 (localhost:8080)
 ./gradlew compileJava    # 컴파일만
 ```
@@ -75,7 +75,9 @@ docker compose up -d     # 로컬 DB
 - 1차 검사(exists) + DB 제약(UNIQUE/부분 인덱스)으로 최종 보장, `DataIntegrityViolationException`을 `BusinessException`으로 변환.
 - 에러: `ErrorCode` enum에 추가 → `throw new BusinessException(ErrorCode.X)` → `GlobalExceptionHandler`가 `{ "code", "message" }`로 응답. 메시지는 사용자에게 보일 한국어 존댓말.
 - **Flyway: 이미 적용된 `V1__...sql`은 절대 수정 금지.** 스키마 변경은 `V2__설명.sql`처럼 새 파일.
-- 테스트: `@SpringBootTest @Transactional`로 실제 DB 사용. **개발 DB를 수동 테스트와 공유**하므로 테스트 데이터는 UUID 접미사 등으로 이메일·닉네임·좌표가 겹치지 않게 만든다. 운영 시간 의존 테스트는 24시간 체육관(00:00~00:00) 사용.
+- 테스트: `@SpringBootTest @Transactional`로 실제 PostgreSQL 사용. DB는 **Testcontainers**가 `./gradlew test` 실행마다 새 `postgres:17` 컨테이너를 띄워 Flyway부터 적용한다(개발 DB와 분리). `support/TestDatabase`가 `src/test/resources/META-INF/spring.factories`로 모든 스프링 테스트에 자동 연결되므로 테스트 클래스에 따로 붙일 것은 없다.
+  - 한 번의 실행 안에서는 모든 테스트가 같은 컨테이너를 쓴다 → `@Transactional`로 롤백하고, 커밋이 필요한 테스트는 만든 데이터를 직접 지운다. 테스트끼리 이메일·닉네임·좌표(50m 중복 검사)가 겹치지 않게 UUID 접미사 등을 쓴다.
+  - 운영 시간 의존 테스트는 24시간 체육관(00:00~00:00) 사용.
 - 사용자 식별: 컨트롤러 파라미터에 `@CurrentUserId Long userId` (access 토큰의 `sub`). 토큰 없이 허용할 경로는 `SecurityConfig`에 추가. 테스트에서 토큰이 필요하면 `AccessTokenIssuer.issue(userId)`.
 
 ## Git 작업 방식
@@ -94,4 +96,4 @@ docker compose up -d     # 로컬 DB
 2. **배포** (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리 — `DB_PASSWORD`, `JWT_SECRET`(32바이트 이상, 기본값은 로컬용이라 반드시 교체), `FCM_CREDENTIALS_FILE`(서비스 계정 키 파일 경로))
 3. **출시 준비** — 스토어 등록, 이용약관·개인정보처리방침, 위치기반서비스사업자 신고 확인
 
-알려진 개선 과제: 테스트용 DB 분리(Testcontainers), 대기열 성능이 문제 되면 Redis 검토.
+알려진 개선 과제: 대기열 성능이 문제 되면 Redis 검토.
