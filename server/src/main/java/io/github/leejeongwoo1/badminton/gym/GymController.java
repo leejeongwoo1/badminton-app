@@ -1,10 +1,15 @@
 package io.github.leejeongwoo1.badminton.gym;
 
+import io.github.leejeongwoo1.badminton.global.error.BusinessException;
+import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
+import io.github.leejeongwoo1.badminton.global.security.CurrentUserId;
 import io.github.leejeongwoo1.badminton.gym.dto.GymCreateRequest;
 import io.github.leejeongwoo1.badminton.gym.dto.GymCreateResponse;
 import io.github.leejeongwoo1.badminton.gym.dto.GymDetailResponse;
+import io.github.leejeongwoo1.badminton.gym.dto.GymStatusResponse;
+import io.github.leejeongwoo1.badminton.gym.dto.GymSummaryResponse;
 import jakarta.validation.Valid;
-import io.github.leejeongwoo1.badminton.global.security.CurrentUserId;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +18,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -21,6 +27,35 @@ import org.springframework.web.bind.annotation.RestController;
 public class GymController {
 
     private final GymService gymService;
+    private final GymQueryService gymQueryService;
+
+    /**
+     * GET /api/v1/gyms : 체육관 목록
+     * - lat, lng (+ radiusKm, 기본 5km): 주변 체육관, 가까운 순
+     * - query: 이름 검색 (위치 없이도 가능, lat·lng를 같이 주면 거리도 채움)
+     */
+    @GetMapping
+    public ResponseEntity<List<GymSummaryResponse>> list(
+            @RequestParam(required = false) Double lat,
+            @RequestParam(required = false) Double lng,
+            @RequestParam(required = false) Double radiusKm,
+            @RequestParam(required = false) String query) {
+        boolean hasLocation = lat != null && lng != null;
+        if ((lat == null) != (lng == null) || (hasLocation && (Math.abs(lat) > 90 || Math.abs(lng) > 180))) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+        if (query != null && !query.isBlank()) {
+            if (query.trim().length() > 50) {
+                throw new BusinessException(ErrorCode.INVALID_REQUEST);
+            }
+            return ResponseEntity.ok(gymQueryService.search(query, lat, lng));
+        }
+        double radius = radiusKm == null ? GymQueryService.DEFAULT_RADIUS_KM : radiusKm;
+        if (!hasLocation || radius <= 0 || radius > GymQueryService.MAX_RADIUS_KM) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
+        return ResponseEntity.ok(gymQueryService.findNearby(lat, lng, radius));
+    }
 
     /** POST /api/v1/gyms : 체육관 등록 */
     @PostMapping
@@ -35,5 +70,11 @@ public class GymController {
     @GetMapping("/{gymId}")
     public ResponseEntity<GymDetailResponse> getGym(@PathVariable Long gymId) {
         return ResponseEntity.ok(gymService.getGym(gymId));
+    }
+
+    /** GET /api/v1/gyms/{gymId}/status : 체육관 현황 (체크인 인원, 대기 인원, 코트 상태) */
+    @GetMapping("/{gymId}/status")
+    public ResponseEntity<GymStatusResponse> getStatus(@PathVariable Long gymId) {
+        return ResponseEntity.ok(gymQueryService.getStatus(gymId));
     }
 }

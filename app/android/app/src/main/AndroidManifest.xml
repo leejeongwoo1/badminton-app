@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- 서버 API 호출 -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 체크인할 때 한 번 위치 확인 (앱 사용 중에만, 백그라운드 위치는 쓰지 않음). 대략 위치로는 체크인 반경을 판단할 수 없어 정확한 위치도 요청 -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>
     <application
         android:label="배드민턴 매칭"
         android:name="${applicationName}"

@@ -77,8 +77,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   onFieldSubmitted: (_) => _submit(),
                   validator: (v) => (v == null || v.isEmpty) ? '비밀번호를 입력해 주세요.' : null,
                 ),
-                if (_error != null)
-                  Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
                 FilledButton(
                   onPressed: _submitting ? null : _submit,
                   child: _submitting
@@ -88,9 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextButton(
                   onPressed: _submitting
                       ? null
-                      : () => Navigator.of(context).push(
-                            MaterialPageRoute(builder: (_) => SignupScreen(auth: widget.auth)),
-                          ),
+                      : () =>
+                            Navigator.of(context)
+                                .push(MaterialPageRoute(builder: (_) => SignupScreen(auth: widget.auth))),
                   child: const Text('처음이신가요? 회원가입'),
                 ),
               ],

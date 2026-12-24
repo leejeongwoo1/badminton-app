@@ -77,4 +77,6 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     /** 스케줄러: 진행 중이고 started_at이 threshold보다 이전인 게임 (방치) */
     @Query("select g.id from Game g where g.status = io.github.leejeongwoo1.badminton.game.GameStatus.IN_PROGRESS and g.startedAt < :threshold order by g.id")
     List<Long> findIdsInProgressStartedBefore(@Param("threshold") Instant threshold);
+
+    long countByGymIdAndStatus(Long gymId, GameStatus status);
 }

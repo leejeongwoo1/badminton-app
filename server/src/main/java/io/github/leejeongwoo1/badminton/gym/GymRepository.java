@@ -2,7 +2,9 @@ package io.github.leejeongwoo1.badminton.gym;
 
 import jakarta.persistence.LockModeType;
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Limit;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -22,4 +24,13 @@ public interface GymRepository extends JpaRepository<Gym, Long> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select g from Gym g where g.id = :id")
     Optional<Gym> lockById(@Param("id") Long id);
+
+    /** 위도·경도 사각형 범위 안의 체육관 (주변 목록: 사각형으로 먼저 거르고 실제 거리는 서비스에서 계산) */
+    List<Gym> findByLatitudeBetweenAndLongitudeBetween(
+            BigDecimal minLatitude, BigDecimal maxLatitude,
+            BigDecimal minLongitude, BigDecimal maxLongitude);
+
+    /** 이름에 검색어가 들어간 체육관 (대소문자 무시). pattern은 %·_를 이스케이프(\\)한 '%검색어%' */
+    @Query("select g from Gym g where lower(g.name) like lower(:pattern) escape '\\' order by g.name, g.id")
+    List<Gym> searchByName(@Param("pattern") String pattern, Limit limit);
 }

@@ -9,10 +9,10 @@ import 'package:http/testing.dart';
 const base = 'http://test/api/v1';
 
 http.Response json(int status, Object? body) => http.Response.bytes(
-      utf8.encode(body == null ? '' : jsonEncode(body)),
-      status,
-      headers: {'content-type': 'application/json'},
-    );
+  utf8.encode(body == null ? '' : jsonEncode(body)),
+  status,
+  headers: {'content-type': 'application/json'},
+);
 
 void main() {
   test('401이면 refresh 후 새 토큰으로 다시 보내고, 새 토큰을 저장한다', () async {
@@ -40,8 +40,9 @@ void main() {
   test('refresh도 실패하면 토큰을 지우고 세션 만료를 알린다', () async {
     final store = MemoryTokenStore(const Tokens(accessToken: 'a', refreshToken: 'r'));
     final api = ApiClient(
-      httpClient: MockClient((req) async =>
-          json(401, {'code': 'INVALID_REFRESH_TOKEN', 'message': '로그인이 만료됐어요. 다시 로그인해 주세요.'})),
+      httpClient: MockClient(
+        (req) async => json(401, {'code': 'INVALID_REFRESH_TOKEN', 'message': '로그인이 만료됐어요. 다시 로그인해 주세요.'}),
+      ),
       baseUrl: base,
       tokenStore: store,
     );
@@ -84,10 +85,12 @@ void main() {
 
     await expectLater(
       api.postPublic('/auth/signup', {}),
-      throwsA(isA<ApiException>()
-          .having((e) => e.statusCode, 'statusCode', 409)
-          .having((e) => e.code, 'code', 'DUPLICATE_EMAIL')
-          .having((e) => e.message, 'message', '이미 가입된 이메일이에요.')),
+      throwsA(
+        isA<ApiException>()
+            .having((e) => e.statusCode, 'statusCode', 409)
+            .having((e) => e.code, 'code', 'DUPLICATE_EMAIL')
+            .having((e) => e.message, 'message', '이미 가입된 이메일이에요.'),
+      ),
     );
   });
 
