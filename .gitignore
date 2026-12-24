@@ -17,6 +17,7 @@
 **/google-services.json
 **/GoogleService-Info.plist
 **/firebase-adminsdk*.json
+app/lib/firebase_options.dart
 
 # server (Spring Boot / Gradle)
 server/.gradle/

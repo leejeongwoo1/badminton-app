@@ -16,8 +16,8 @@
 | 서버 | Spring Boot **4.1** + Java 21, Gradle (`server/`) |
 | DB | PostgreSQL 17 (로컬은 `server/compose.yaml`, `docker compose up -d`) |
 | 마이그레이션 | Flyway (`server/src/main/resources/db/migration`) |
-| 앱 | Flutter (Android + iOS), 아직 시작 전 (`app/` 예정) |
-| 푸시 | Firebase Cloud Messaging (`firebase-admin`). 키(`FCM_CREDENTIALS_FILE`)가 없으면 로그만 남김 |
+| 앱 | Flutter 3.50, **Android만** (iOS 보류) (`app/`). 임시 패키지 `com.badmintonmatch.app`(출시 전 확정). Firebase 설정 파일은 커밋 안 함 → `app/README.md` |
+| 푸시 | Firebase Cloud Messaging (`firebase-admin`), 기기 식별은 **설치 ID(FID)** (`setFid`). 키(`FCM_CREDENTIALS_FILE`)가 없으면 로그만 남김 |
 
 Spring Boot 4는 인터넷 자료 대부분(3.x)과 의존성 이름 등이 다르다. 예: `spring-boot-starter-web` → `spring-boot-starter-webmvc`. 막히면 4.x 기준으로 확인할 것.
 
@@ -29,6 +29,7 @@ docker compose up -d     # 로컬 DB
 ./gradlew bootRun        # 서버 실행 (localhost:8080)
 ./gradlew compileJava    # 컴파일만
 ```
+앱은 `app/`에서 `flutter run` / `flutter test` / `flutter analyze` (에뮬레이터: `flutter emulators --launch Pixel_9`).
 수동 API 테스트 요청은 `server/http/*.http` (IntelliJ HTTP 클라이언트). `auth.http`의 로그인을 먼저 실행하면 `{{accessToken}}`이 채워진다.
 
 ## 설계 문서 (`docs/`)
@@ -86,10 +87,10 @@ docker compose up -d     # 로컬 DB
 
 ## 진행 상황 / 다음 할 일
 
-완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`).
+완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신).
 
 다음 순서:
-1. **Flutter 앱** — 시작 전에 정우가 Firebase 프로젝트 생성(Android·iOS 앱 등록, 서비스 계정 키 발급). FCM 등록 토큰(`getToken`) 대신 설치 ID(FID) 방식을 쓸지 확인(`FcmPushSender` 주석)
+1. **Flutter 앱** — 로그인 화면 + `PUT /users/me/push-token`(FID) 연결부터, 이어서 체육관·체크인·매칭 화면
 2. **배포** (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리 — `DB_PASSWORD`, `JWT_SECRET`(32바이트 이상, 기본값은 로컬용이라 반드시 교체), `FCM_CREDENTIALS_FILE`(서비스 계정 키 파일 경로))
 3. **출시 준비** — 스토어 등록, 이용약관·개인정보처리방침, 위치기반서비스사업자 신고 확인
 

@@ -20,15 +20,13 @@ public class FcmPushSender implements PushSender {
     }
 
     /**
-     * firebase-admin 9.12부터 등록 토큰(setToken) 대신 설치 ID(setFid) 방식이 추가되며 setToken이 deprecated 표시됐다.
-     * 앱(firebase_messaging.getToken())이 주는 값은 아직 등록 토큰이고 setToken도 동작하므로 그대로 쓴다.
-     * Flutter 앱을 만들 때 FID 방식으로 옮길지 다시 확인할 것.
+     * 받는 기기는 FCM 설치 ID(FID)로 지정한다. 앱은 firebase_messaging의 register()/onRegistered로 FID를 받아
+     * PUT /users/me/push-token(fcmToken 필드)으로 올린다. 예전 등록 토큰(setToken)은 deprecated.
      */
     @Override
-    @SuppressWarnings("deprecation")
     public void send(String token, PushMessage message) {
         Message fcmMessage = Message.builder()
-                .setToken(token)
+                .setFid(token)
                 .setNotification(Notification.builder().setTitle(message.title()).setBody(message.body()).build())
                 .putAllData(message.data())
                 // 게임 시작 같은 알림은 바로 떠야 하므로 높은 우선순위 + 소리

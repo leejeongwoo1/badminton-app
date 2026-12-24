@@ -1,6 +1,7 @@
 package io.github.leejeongwoo1.badminton.push;
 
 import com.google.auth.oauth2.GoogleCredentials;
+import com.google.auth.oauth2.ServiceAccountCredentials;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
 import java.io.FileInputStream;
@@ -26,13 +27,15 @@ public class PushConfig {
             return new LoggingPushSender();
         }
         try (InputStream in = new FileInputStream(credentialsFile)) {
+            GoogleCredentials credentials = GoogleCredentials.fromStream(in);
             FirebaseOptions options = FirebaseOptions.builder()
-                    .setCredentials(GoogleCredentials.fromStream(in))
+                    .setCredentials(credentials)
                     .build();
             FirebaseApp app = FirebaseApp.getApps().isEmpty()
                     ? FirebaseApp.initializeApp(options)
                     : FirebaseApp.getInstance();
-            log.info("FCM 푸시 발송 사용 (project={})", options.getProjectId());
+            String projectId = credentials instanceof ServiceAccountCredentials sa ? sa.getProjectId() : null;
+            log.info("FCM 푸시 발송 사용 (project={})", projectId);
             return new FcmPushSender(app);
         }
     }

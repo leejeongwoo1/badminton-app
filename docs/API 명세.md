@@ -84,7 +84,8 @@
 { "fcmToken": "..." }
 ```
 
-- 앱 실행 시마다 호출 (토큰은 바뀔 수 있음). 비어 있거나 512자 초과면 `400 INVALID_REQUEST`
+- `fcmToken`에는 FCM **설치 ID(FID)** 를 넣는다 (앱: `FirebaseMessaging.register()` → `onRegistered`, 서버는 `setFid`로 발송). 예전 등록 토큰(`getToken`)은 쓰지 않는다
+- 앱 실행 시마다 호출 (FID는 바뀔 수 있음). 비어 있거나 512자 초과면 `400 INVALID_REQUEST`
 - 사용자당 1개 (한 계정 = 한 기기). 같은 폰의 토큰이 다른 계정에 있으면 이 계정으로 옮김
 - **로그인·로그아웃하면 서버의 토큰을 지운다** → 이전 기기로 푸시가 가지 않음. 앱은 로그인 직후에도 이 API를 호출할 것
 
