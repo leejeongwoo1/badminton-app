@@ -1,4 +1,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- 서버 API 호출 -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
         android:label="배드민턴 매칭"
         android:name="${applicationName}"

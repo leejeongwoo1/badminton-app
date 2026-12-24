@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 개발용: 로컬 서버(http://10.0.2.2:8080)에 암호화 없는 HTTP로 접속. debug 빌드에만 적용, 출시 빌드는 HTTPS만 -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>
