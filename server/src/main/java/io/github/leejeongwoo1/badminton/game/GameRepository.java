@@ -5,6 +5,7 @@ import java.util.List;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -79,4 +80,13 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     List<Long> findIdsInProgressStartedBefore(@Param("threshold") Instant threshold);
 
     long countByGymIdAndStatus(Long gymId, GameStatus status);
+
+    /** 사용자가 since 이후 매칭된 게임 중 상태가 statuses인 것, 최근 매칭 순 (/me/current의 lastGame) */
+    @Query("""
+            select g from Game g, GamePlayer p
+             where p.gameId = g.id and p.userId = :userId and g.matchedAt >= :since and g.status in :statuses
+             order by g.matchedAt desc, g.id desc
+            """)
+    List<Game> findRecentByPlayer(@Param("userId") Long userId, @Param("since") Instant since,
+                                  @Param("statuses") Collection<GameStatus> statuses, Pageable pageable);
 }

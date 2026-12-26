@@ -37,7 +37,27 @@ class MeApiTest {
                 .andExpect(jsonPath("$.queue").isEmpty())
                 .andExpect(jsonPath("$.game").isEmpty())
                 .andExpect(jsonPath("$.pendingResultGameId").isEmpty())
-                .andExpect(jsonPath("$.length()").value(4));
+                .andExpect(jsonPath("$.lastGame").isEmpty())
+                .andExpect(jsonPath("$.length()").value(5));
+    }
+
+    @Test
+    void 내_정보는_성별_급수_MMR_확정된_게임_수() throws Exception {
+        Long userId = fixture.user(Gender.FEMALE, Grade.B);
+
+        mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + accessTokenIssuer.issue(userId)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(userId))
+                .andExpect(jsonPath("$.nickname").isString())
+                .andExpect(jsonPath("$.gender").value("FEMALE"))
+                .andExpect(jsonPath("$.grade").value("B"))
+                .andExpect(jsonPath("$.mmr").value(1400))
+                .andExpect(jsonPath("$.gamesPlayed").value(0));
+    }
+
+    @Test
+    void 내_정보는_토큰이_없으면_401() throws Exception {
+        mockMvc.perform(get("/api/v1/users/me")).andExpect(status().isUnauthorized());
     }
 
     @Test
