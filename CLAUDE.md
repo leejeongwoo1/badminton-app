@@ -86,16 +86,21 @@ docker compose up -d     # 로컬 DB
 
 - GitHub: `leejeongwoo1/badminton-app` (public). `main`은 항상 동작하는 상태.
 - 흐름: 이슈 생성(`gh issue create`) → `feat/xxx` 브랜치 → 커밋 → PR(본문에 `Closes #번호`) → `gh pr merge --squash --delete-branch`.
+- **작업 보드**: GitHub Projects [배드민턴 매칭 출시](https://github.com/users/leejeongwoo1/projects/2) (비공개, 열 = 할 일 / 진행 중 / 완료). 이슈 라벨은 `개발`(앱·서버) / `운영`(계정·인프라·사용자 확보) / `출시`(스토어·브랜딩) / `법률`(약관·신고).
+  - 이슈를 만들면 보드에 넣는다: `gh project item-add 2 --owner leejeongwoo1 --url <이슈 URL>` (나온 item id는 상태 바꿀 때 사용)
+  - 작업을 시작하면 '진행 중', 머지(또는 개발 외 작업이 끝남)하면 '완료'로 옮긴다. 보드의 자동 이동(이슈 닫힘 → 완료)은 꺼져 있으므로 직접 바꾼다:
+    `gh project item-edit --project-id PVT_kwHOBg1Tts4BxJGH --id <item id> --field-id PVTSSF_lAHOBg1Tts4BxJGHzhvCefo --single-select-option-id <할 일 1a617e3b | 진행 중 38f9f0b9 | 완료 73535fac>`
+  - item id 찾기: `gh project item-list 2 --owner leejeongwoo1 --format json` (gh 토큰에 `project` 권한 필요: `gh auth refresh -s project`)
 - 커밋 메시지: Conventional Commits + 한국어. `feat:`, `fix:`, `docs:`, `refactor:`, `test:`, `chore:`.
 - PR 전에 `./gradlew test`(앱을 바꿨으면 `flutter analyze`·`flutter test`도) 통과 확인. PR·main push마다 GitHub Actions(`.github/workflows/ci.yml`)가 서버 테스트와 앱 analyze·test를 돌린다 — 머지 전 CI 통과 확인. CI에는 Firebase 설정 파일이 없어 `.github/ci/firebase_options.dart`(가짜 값)를 복사해 쓴다. 비밀 정보(키, 실제 비밀번호, `google-services.json` 등)는 절대 커밋 금지(`.gitignore` 참고).
 
 ## 진행 상황 / 다음 할 일
 
-완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 개발용 봇(local 프로필), 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신), 앱 로그인·회원가입(토큰 저장·자동 refresh, 로그인 시 FID 서버 등록), 체육관 찾기·체크인(주변/검색 `GET /gyms`, 현황 `GET /gyms/{id}/status`, 앱 목록·지도·등록·체크인·체크아웃 화면), 앱 매칭·게임·점수 화면(`GET /users/me`, `/me/current`의 `lastGame`, 모드 칩·지난 선택 기억, 진행 중엔 10초 폴링).
+완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 개발용 봇(local 프로필), 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신), 앱 로그인·회원가입(토큰 저장·자동 refresh, 로그인 시 FID 서버 등록), 네이버 지도 실제 확인(Client ID는 `app/README.md`), 체육관 찾기·체크인(주변/검색 `GET /gyms`, 현황 `GET /gyms/{id}/status`, 앱 목록·지도·등록·체크인·체크아웃 화면), 앱 매칭·게임·점수 화면(`GET /users/me`, `/me/current`의 `lastGame`, 모드 칩·지난 선택 기억, 진행 중엔 10초 폴링).
 
-다음 순서:
-1. **네이버 지도 확인** — Client ID 발급 후 실제 확인 필요 → `app/README.md`
-2. **배포** (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리 — `DB_PASSWORD`, `JWT_SECRET`(32바이트 이상, 기본값은 로컬용이라 반드시 교체), `FCM_CREDENTIALS_FILE`(서비스 계정 키 파일 경로))
-3. **출시 준비** — 스토어 등록, 이용약관·개인정보처리방침, 위치기반서비스사업자 신고 확인
+다음 순서 (자세한 할 일·진행 상태는 작업 보드):
+1. **배포** — #42 클라우드 계정 → #37 서버 배포 (클라우드 서버 + 관리형 DB, 환경 변수로 비밀 관리 — `DB_PASSWORD`, `JWT_SECRET`(32바이트 이상, 기본값은 로컬용이라 반드시 교체), `FCM_CREDENTIALS_FILE`(서비스 계정 키 파일 경로))
+2. **출시 준비** — 개발: #38 출시 빌드, #39 회원 탈퇴, #40 약관 동의 화면 / 출시: #45 개발자 계정, #46 앱 이름·로고, #47 스토어 등록 / 법률: #48 위치기반서비스사업자 신고 확인, #49 약관·개인정보처리방침
+3. **시범 운영** — #43 시범 체육관 섭외, #44 초기 플레이어 모집
 
 알려진 개선 과제: 대기열 성능이 문제 되면 Redis 검토.
