@@ -14,6 +14,10 @@ Future<void> initNaverMap() async {
   await FlutterNaverMap().init(clientId: naverMapClientId, onAuthFailed: (e) => debugPrint('[map] 네이버 지도 인증 실패: $e'));
 }
 
+/// 지도를 체육관들에 맞출 때의 여백. 마커 좌표는 핀의 아래 끝이라
+/// 핀 그림은 좌표 위로(약 40dp), 이름은 아래로 그려진다 → 위쪽 여백을 가장 크게, 좌우는 이름 절반 너비만큼.
+const markerPadding = EdgeInsets.fromLTRB(64, 72, 64, 40);
+
 /// 주변 체육관 지도: 내 위치 + 체육관 핀(이름), 핀을 누르면 상세로.
 class GymMap extends StatefulWidget {
   const GymMap({super.key, required this.gyms, required this.myPosition, required this.onTapGym});
@@ -58,7 +62,7 @@ class _GymMapState extends State<GymMap> {
         _me,
         for (final g in widget.gyms) NLatLng(g.position.latitude, g.position.longitude),
       ]);
-      await controller.updateCamera(NCameraUpdate.fitBounds(bounds, padding: const EdgeInsets.all(48)));
+      await controller.updateCamera(NCameraUpdate.fitBounds(bounds, padding: markerPadding));
     }
   }
 

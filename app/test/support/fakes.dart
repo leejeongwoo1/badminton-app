@@ -62,6 +62,9 @@ class FakeServer {
     'gamesPlayed': 0,
   };
 
+  /// GET /users/me에 돌려줄 에러 (예: 계정이 없어짐). null이면 [me]
+  Map<String, dynamic>? meError;
+
   /// 내 체크인 상태와 /me/current의 나머지 항목 (테스트가 직접 바꿔서 상황을 만든다)
   String status = 'RESTING';
   Map<String, dynamic>? queue;
@@ -110,7 +113,7 @@ class FakeServer {
           'lastGame': gym == null ? null : lastGame,
         });
       case ('GET', '/users/me'):
-        return json(200, me);
+        return meError == null ? json(200, me) : json(404, meError);
       case ('POST', '/queue'):
         status = 'QUEUED';
         queue = {

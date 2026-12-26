@@ -100,8 +100,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (current == null || me == null) {
       final error = _error;
       if (error == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      // 다시 시도해도 안 되는 경우(저장된 로그인의 계정이 없어짐 등)를 위해 로그아웃도 둔다
       return Scaffold(
-        appBar: AppBar(title: const Text('배드민턴 매칭')),
+        appBar: AppBar(
+          title: const Text('배드민턴 매칭'),
+          actions: [AccountMenu(services: widget.services)],
+        ),
         body: Center(
           child: Column(
             mainAxisSize: .min,
@@ -109,6 +113,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             children: [
               Text(error.message),
               FilledButton(onPressed: _reload, child: const Text('다시 시도')),
+              TextButton(onPressed: widget.services.auth.logout, child: const Text('로그아웃')),
             ],
           ),
         ),
