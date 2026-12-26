@@ -251,4 +251,17 @@ void main() {
     expect(find.text('MMR 1200 → 1216 (+16)'), findsOneWidget);
     expect(find.widgetWithText(FilledButton, '내 점수 수정'), findsNothing);
   });
+
+  testWidgets('홈을 불러오지 못하면(계정이 없어짐 등) 에러 화면에서 로그아웃할 수 있다', (tester) async {
+    final server = checkedIn()..meError = {'code': 'USER_NOT_FOUND', 'message': '사용자를 찾을 수 없어요.'};
+    final (_, store) = await pumpApp(tester, savedTokens: loggedIn, server: server);
+
+    expect(find.text('사용자를 찾을 수 없어요.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '로그아웃'));
+    await tester.pumpAndSettle();
+
+    expect(server.calls, contains('POST /auth/logout'));
+    expect(await store.read(), isNull);
+    expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
+  });
 }
