@@ -65,3 +65,25 @@ jobs:
       - run: flutter pub get
       - run: flutter analyze
       - run: flutter test
+
+  # main에 머지되고 서버·앱 검사가 모두 통과하면 Fly.io에 배포 (docs/배포.md)
+  deploy:
+    name: 배포 (Fly.io)
+    needs: [server, app]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 배포는 한 번에 하나씩, 진행 중인 배포는 취소하지 않는다
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v7
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+      # 이미지는 Fly.io의 원격 빌더가 Dockerfile로 만든다
+      - run: flyctl deploy --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
