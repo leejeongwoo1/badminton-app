@@ -17,7 +17,7 @@
 | DB | PostgreSQL 17 (로컬은 `server/compose.yaml`, `docker compose up -d`) |
 | 마이그레이션 | Flyway (`server/src/main/resources/db/migration`) |
 | 앱 | Flutter 3.50, **Android만** (iOS 보류) (`app/`). 임시 패키지 `com.badmintonmatch.app`(출시 전 확정). Firebase 설정 파일은 커밋 안 함 → `app/README.md` |
-| 배포 | **Fly.io**(서버, 도쿄, `badminton-match-api.fly.dev`) + **Supabase**(PostgreSQL 무료, 도쿄). `main` 머지 → CI 통과 → 자동 배포. 운영 설정·비밀 값·명령은 `docs/배포.md` |
+| 배포 | **Fly.io**(서버, 도쿄, `badminton-match-api.fly.dev`) + **Supabase**(PostgreSQL 무료, 도쿄). `main` 머지 → CI 통과 → 자동 배포. **상용화 전이라 개발할 때만 켠다**(`server/fly.sh on`/`off`, 꺼져 있으면 배포돼도 꺼진 채). 운영 설정·비밀 값·명령은 `docs/배포.md` |
 | 푸시 | Firebase Cloud Messaging (`firebase-admin`), 기기 식별은 **설치 ID(FID)** (`setFid`). 키(`FCM_CREDENTIALS_FILE`)가 없으면 로그만 남김 |
 
 Spring Boot 4는 인터넷 자료 대부분(3.x)과 의존성 이름 등이 다르다. 예: `spring-boot-starter-web` → `spring-boot-starter-webmvc`. 막히면 4.x 기준으로 확인할 것.
