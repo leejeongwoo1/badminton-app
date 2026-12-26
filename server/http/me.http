@@ -1,3 +1,7 @@
+### 내 정보 (성별·급수·MMR·확정된 게임 수)
+GET http://localhost:8080/api/v1/users/me
+Authorization: Bearer {{accessToken}}
+
 ### 내 현재 상황 (앱 메인 화면용). 먼저 auth.http 로그인. 체크인 안 했으면 모두 null
 GET http://localhost:8080/api/v1/me/current
 Authorization: Bearer {{accessToken}}

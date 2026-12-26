@@ -11,6 +11,7 @@ import 'config.dart';
 import 'firebase_options.dart';
 import 'gym/gym_map.dart';
 import 'location/location_service.dart';
+import 'match/mode_preference.dart';
 import 'push/push_service.dart';
 import 'push/push_token_sync.dart';
 import 'screens/home_screen.dart';
@@ -46,6 +47,7 @@ Future<void> main() async {
         location: GeolocatorLocationService(),
         fid: push.fid,
         lastMessage: lastMessage,
+        modePreference: StoredModePreference(),
       ),
     ),
   );
