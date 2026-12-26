@@ -21,6 +21,7 @@ flutterfire configure --project=badminton-app-16c86 --platforms=android --androi
 flutter emulators --launch Pixel_9   # 에뮬레이터 (Google Play 이미지여야 푸시 수신)
 flutter run                          # 실행 (서버: http://10.0.2.2:8080 = 내 컴퓨터의 localhost:8080)
 flutter run --dart-define=API_BASE_URL=http://10.0.2.2:18080/api/v1   # 서버 주소 바꾸기
+flutter run --dart-define=API_BASE_URL=https://badminton-match-api.fly.dev/api/v1   # 운영 서버 (docs/배포.md)
 flutter run --dart-define=NAVER_MAP_CLIENT_ID=발급받은ID           # 지도 켜기 (없으면 목록만 보임)
 flutter test                         # 테스트
 flutter analyze                      # 정적 분석
