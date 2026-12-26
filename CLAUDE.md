@@ -82,6 +82,7 @@ docker compose up -d     # 로컬 DB
   - 운영 시간 의존 테스트는 24시간 체육관(00:00~00:00) 사용.
 - **개발 전용 기능**은 `dev` 패키지에 두고 모든 빈에 `@Profile("local")`(운영에선 빈이 없어 404). `BotDisabledTest`가 빠뜨림을 잡는다. local 설정은 `application-local.properties`, 운영은 local 프로필을 켜지 않는다(`bootRun`만 기본 local).
 - **개발용 봇**: `POST/DELETE /api/v1/dev/gyms/{gymId}/bots`(`server/http/bots.http`). 봇 = 이메일 `@bot.local`인 실제 사용자(회원가입은 이 도메인 거부), `BotRunner`가 10초마다 점수 제출·재대기. 혼자서 매칭·게임 흐름을 시험할 때 쓴다.
+- **보안**: 남의 데이터를 다루는 API는 서비스에서 권한 확인(예: 게임은 `requireParticipant` → `403 NOT_PARTICIPANT`)하고 `AuthorizationApiTest`에 외부인 테스트 추가. 새 보호 API는 `AuthorizationApiTest.protectedApis`에도 넣는다. 토큰 없이 여는 경로를 늘리면 횟수 제한(`RateLimiter`) 검토. 운영 설정은 `ProductionProfileTest`(prod 프로필)로 확인. 자세한 건 `docs/배포.md`의 보안.
 - 사용자 식별: 컨트롤러 파라미터에 `@CurrentUserId Long userId` (access 토큰의 `sub`). 토큰 없이 허용할 경로는 `SecurityConfig`에 추가. 테스트에서 토큰이 필요하면 `AccessTokenIssuer.issue(userId)`.
 
 ## Git 작업 방식
