@@ -1,0 +1,43 @@
+# Dependabot: 의존성 업데이트·보안 패치 PR을 자동으로 만든다.
+# 매주 월요일 한 번, 종류별로 묶어서 PR 수를 줄인다. 보안 취약점 패치는 일정과 상관없이 바로 온다.
+# PR이 오면 CI(서버 테스트·앱 검사)가 통과하는지 보고 머지한다. 메이저 버전 업데이트는 변경 내용을 확인할 것.
+version: 2
+updates:
+  - package-ecosystem: gradle          # 서버 (Spring Boot, firebase-admin 등)
+    directory: /server
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Seoul }
+    open-pull-requests-limit: 5
+    labels: [개발, dependencies]
+    commit-message: { prefix: "chore", include: scope }
+    groups:
+      server-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: pub             # 앱 (Flutter 패키지)
+    directory: /app
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Seoul }
+    open-pull-requests-limit: 5
+    labels: [개발, dependencies]
+    commit-message: { prefix: "chore", include: scope }
+    groups:
+      app-minor:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions  # CI 워크플로의 액션
+    directory: /
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Seoul }
+    labels: [개발, dependencies]
+    commit-message: { prefix: "chore", include: scope }
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker          # 서버 Dockerfile의 Java 이미지
+    directory: /server
+    schedule: { interval: weekly, day: monday, time: "09:00", timezone: Asia/Seoul }
+    labels: [개발, dependencies]
+    commit-message: { prefix: "chore", include: scope }
+    ignore:
+      # Java 21(LTS) 유지. 메이저(25 등)는 직접 올린다
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
