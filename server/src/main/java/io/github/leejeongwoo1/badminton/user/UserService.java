@@ -1,7 +1,9 @@
 package io.github.leejeongwoo1.badminton.user;
 
+import io.github.leejeongwoo1.badminton.game.GamePlayerRepository;
 import io.github.leejeongwoo1.badminton.global.error.BusinessException;
 import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
+import io.github.leejeongwoo1.badminton.user.dto.MyInfoResponse;
 import io.github.leejeongwoo1.badminton.user.dto.SignupRequest;
 import io.github.leejeongwoo1.badminton.user.dto.SignupResponse;
 import lombok.RequiredArgsConstructor;
@@ -16,6 +18,15 @@ public class UserService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+    private final GamePlayerRepository gamePlayerRepository;
+
+    @Transactional(readOnly = true)
+    public MyInfoResponse getMe(Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
+        return new MyInfoResponse(user.getId(), user.getNickname(), user.getGender(), user.getGrade(), user.getMmr(),
+                gamePlayerRepository.countConfirmedGames(userId));
+    }
 
     @Transactional
     public SignupResponse signup(SignupRequest request) {

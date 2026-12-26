@@ -13,6 +13,14 @@ public interface GamePlayerRepository extends JpaRepository<GamePlayer, GamePlay
 
     boolean existsByGameIdAndUserId(Long gameId, Long userId);
 
+    /** 결과가 확정된 게임 수 (GET /users/me의 gamesPlayed) */
+    @Query("""
+            select count(p) from GamePlayer p, Game g
+             where g.id = p.gameId and p.userId = :userId
+               and g.status = io.github.leejeongwoo1.badminton.game.GameStatus.CONFIRMED
+            """)
+    long countConfirmedGames(@Param("userId") Long userId);
+
     /** 불참 신고된 참가자 표시 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update GamePlayer p set p.noShow = true where p.gameId = :gameId and p.userId in :userIds")

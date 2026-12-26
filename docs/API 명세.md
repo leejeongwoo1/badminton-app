@@ -89,12 +89,15 @@
 - 사용자당 1개 (한 계정 = 한 기기). 같은 폰의 토큰이 다른 계정에 있으면 이 계정으로 옮김
 - **로그인·로그아웃하면 서버의 토큰을 지운다** → 이전 기기로 푸시가 가지 않음. 앱은 로그인 직후에도 이 API를 호출할 것
 
-### `GET /users/me` 내 정보
+### `GET /users/me` 내 정보 ✅ 구현됨
 
 ```json
 { "userId": 1, "nickname": "정우", "gender": "MALE", "grade": "C",
   "mmr": 1234, "gamesPlayed": 12 }
 ```
+
+- `gamesPlayed`: 결과가 확정(`CONFIRMED`)된 게임 수
+- 앱은 성별에 맞는 게임 모드만 보여 주고, 게임 화면에서 내 팀을 찾는 데 쓴다
 
 ---
 
@@ -191,16 +194,18 @@
     "teamA": [{ "userId": 1, "nickname": "정우" }, { "userId": 7, "nickname": "민지" }],
     "teamB": [{ "userId": 9, "nickname": "철수" }, { "userId": 4, "nickname": "영희" }]
   },
-  "pendingResultGameId": null
+  "pendingResultGameId": null,
+  "lastGame": { "gameId": 298, "status": "DISPUTED" }
 }
 ```
 
 | 항목 | 언제 값이 있나 |
 |---|---|
-| `checkIn` | 체크인 중 (체크인 안 했으면 4개 모두 `null`) |
+| `checkIn` | 체크인 중 (체크인 안 했으면 5개 모두 `null`) |
 | `queue` | `QUEUED`일 때: `{ "queueEntryId", "modes": [...], "enqueuedAt" }` |
 | `game` | `MATCHED`(코트 대기: `courtNumber`·`startedAt`은 `null`) / `PLAYING` / `AWAITING_RESULT`일 때 그 게임 |
 | `pendingResultGameId` | `AWAITING_RESULT`일 때 점수를 내야 하는 게임 번호 |
+| `lastGame` | 이번 체크인 동안 매칭된 게임 중 **끝난**(`COLLECTING_SCORES`/`DISPUTED`/`CONFIRMED`/`VOIDED`) 가장 최근 게임 `{ "gameId", "status" }`. 점수를 내면 바로 휴식이 되어 `game`이 `null`이 되므로, 불일치 수정·확정 결과는 이것으로 따라간다 (자세한 내용은 `GET /games/{gameId}`). 해체·폐기(`CANCELLED`)는 빠짐 |
 
 ---
 

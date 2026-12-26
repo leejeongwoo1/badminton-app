@@ -21,6 +21,7 @@ import io.github.leejeongwoo1.badminton.queue.QueueService;
 import io.github.leejeongwoo1.badminton.queue.dto.QueueRequest;
 import io.github.leejeongwoo1.badminton.user.Gender;
 import io.github.leejeongwoo1.badminton.user.Grade;
+import io.github.leejeongwoo1.badminton.user.UserService;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -42,6 +43,7 @@ class MeServiceTest {
     @Autowired QueueService queueService;
     @Autowired MatchingService matchingService;
     @Autowired MatchingTestFixture fixture;
+    @Autowired UserService userService;
 
     Long gymId;
 
@@ -79,6 +81,7 @@ class MeServiceTest {
         assertThat(me.queue()).isNull();
         assertThat(me.game()).isNull();
         assertThat(me.pendingResultGameId()).isNull();
+        assertThat(me.lastGame()).isNull();
     }
 
     @Test
@@ -135,6 +138,25 @@ class MeServiceTest {
         assertThat(mine.checkIn().status()).isEqualTo(CheckInStatus.RESTING);
         assertThat(mine.game()).isNull();
         assertThat(mine.pendingResultGameId()).isNull();
+        // 그래도 마지막 게임으로 결과를 따라갈 수 있다
+        assertThat(mine.lastGame()).isEqualTo(new MeCurrentResponse.LastGame(gameId, GameStatus.COLLECTING_SCORES));
+    }
+
+    @Test
+    void 마지막_게임은_확정된_뒤에도_남고_진행_중인_게임은_아니다() {
+        List<Long> users = queuedMen(4);
+        matchingService.run(gymId);
+        Long gameId = meService.getCurrent(users.get(0)).game().gameId();
+        assertThat(meService.getCurrent(users.get(0)).lastGame()).isNull();   // 진행 중은 끝난 게임이 아니다
+
+        for (Long u : users) {
+            gameResultService.submit(u, gameId, new ScoreRequest(21, 15));
+        }
+
+        MeCurrentResponse me = meService.getCurrent(users.get(0));
+        assertThat(me.checkIn().status()).isEqualTo(CheckInStatus.RESTING);
+        assertThat(me.lastGame()).isEqualTo(new MeCurrentResponse.LastGame(gameId, GameStatus.CONFIRMED));
+        assertThat(userService.getMe(users.get(0)).gamesPlayed()).isEqualTo(1);
     }
 
     @Test

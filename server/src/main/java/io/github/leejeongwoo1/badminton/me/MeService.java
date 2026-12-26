@@ -4,6 +4,8 @@ import io.github.leejeongwoo1.badminton.checkin.CheckIn;
 import io.github.leejeongwoo1.badminton.checkin.CheckInRepository;
 import io.github.leejeongwoo1.badminton.checkin.CheckInStatus;
 import io.github.leejeongwoo1.badminton.game.GameQueryService;
+import io.github.leejeongwoo1.badminton.game.GameRepository;
+import io.github.leejeongwoo1.badminton.game.GameStatus;
 import io.github.leejeongwoo1.badminton.game.dto.GameSummary;
 import io.github.leejeongwoo1.badminton.gym.Gym;
 import io.github.leejeongwoo1.badminton.gym.GymRepository;
@@ -15,6 +17,7 @@ import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -27,10 +30,15 @@ public class MeService {
     private static final Set<CheckInStatus> IN_GAME = EnumSet.of(
             CheckInStatus.MATCHED, CheckInStatus.PLAYING, CheckInStatus.AWAITING_RESULT);
 
+    /** 끝난 게임 (lastGame 후보). 해체·폐기(CANCELLED)는 기록이 없으므로 뺀다 */
+    private static final Set<GameStatus> ENDED = EnumSet.of(
+            GameStatus.COLLECTING_SCORES, GameStatus.DISPUTED, GameStatus.CONFIRMED, GameStatus.VOIDED);
+
     private final CheckInRepository checkInRepository;
     private final GymRepository gymRepository;
     private final QueueEntryRepository queueEntryRepository;
     private final GameQueryService gameQueryService;
+    private final GameRepository gameRepository;
 
     public MeCurrentResponse getCurrent(Long userId) {
         CheckIn checkIn = checkInRepository.findByUserIdAndCheckedOutAtIsNull(userId).orElse(null);
@@ -57,7 +65,13 @@ public class MeService {
         }
         Long pendingResultGameId = status == CheckInStatus.AWAITING_RESULT && game != null ? game.gameId() : null;
 
-        return new MeCurrentResponse(checkInView, queue, game, pendingResultGameId);
+        MeCurrentResponse.LastGame lastGame = gameRepository
+                .findRecentByPlayer(userId, checkIn.getCheckedInAt(), ENDED, PageRequest.of(0, 1)).stream()
+                .findFirst()
+                .map(g -> new MeCurrentResponse.LastGame(g.getId(), g.getStatus()))
+                .orElse(null);
+
+        return new MeCurrentResponse(checkInView, queue, game, pendingResultGameId, lastGame);
     }
 
     private Optional<QueueEntry> latestEntry(CheckIn checkIn, QueueEntryStatus status) {

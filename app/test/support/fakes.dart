@@ -6,6 +6,7 @@ import 'package:badminton_app/auth/auth_controller.dart';
 import 'package:badminton_app/auth/token_store.dart';
 import 'package:badminton_app/location/location_service.dart';
 import 'package:badminton_app/main.dart';
+import 'package:badminton_app/match/mode_preference.dart';
 import 'package:badminton_app/push/push_token_sync.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -51,6 +52,29 @@ class FakeServer {
   /// 체크인 요청에 돌려줄 에러 (null이면 성공)
   Map<String, dynamic>? checkInError;
 
+  /// GET /users/me
+  Map<String, dynamic> me = {
+    'userId': 1,
+    'nickname': '나',
+    'gender': 'MALE',
+    'grade': 'C',
+    'mmr': 1200,
+    'gamesPlayed': 0,
+  };
+
+  /// 내 체크인 상태와 /me/current의 나머지 항목 (테스트가 직접 바꿔서 상황을 만든다)
+  String status = 'RESTING';
+  Map<String, dynamic>? queue;
+  Map<String, dynamic>? game;
+  int? pendingResultGameId;
+  Map<String, dynamic>? lastGame;
+
+  /// GET /games/{id} 응답 (gameId → 상세)
+  final games = <int, Map<String, dynamic>>{};
+
+  /// 점수 제출·수정에 돌려줄 에러 (null이면 성공)
+  Map<String, dynamic>? scoreError;
+
   late final client = MockClient((req) async {
     requests.add(req);
     final path = req.url.path.replaceFirst('/api/v1', '');
@@ -77,13 +101,28 @@ class FakeServer {
                   'checkInId': 1,
                   'gymId': gym['gymId'],
                   'gymName': gym['name'],
-                  'status': 'RESTING',
+                  'status': status,
                   'checkedInAt': '2026-12-24T01:00:00Z',
                 },
-          'queue': null,
-          'game': null,
-          'pendingResultGameId': null,
+          'queue': gym == null ? null : queue,
+          'game': gym == null ? null : game,
+          'pendingResultGameId': gym == null ? null : pendingResultGameId,
+          'lastGame': gym == null ? null : lastGame,
         });
+      case ('GET', '/users/me'):
+        return json(200, me);
+      case ('POST', '/queue'):
+        status = 'QUEUED';
+        queue = {
+          'queueEntryId': 1,
+          'modes': body!['modes'],
+          'enqueuedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 3)).toIso8601String(),
+        };
+        return json(201, {'queueEntryId': 1, 'status': 'WAITING', 'enqueuedAt': queue!['enqueuedAt']});
+      case ('DELETE', '/queue/current'):
+        status = 'RESTING';
+        queue = null;
+        return json(204, null);
       case ('GET', '/gyms'):
         final query = req.url.queryParameters['query'];
         final found = query == null ? gyms : gyms.where((g) => (g['name'] as String).contains(query)).toList();
@@ -96,6 +135,7 @@ class FakeServer {
         return json(201, {'gymId': id, 'name': body['name'], 'courtCount': body['courtCount']});
       case ('DELETE', '/check-ins/current'):
         checkedInGym = null;
+        status = 'RESTING';
         return json(204, null);
       case ('PUT', '/users/me/push-token'):
       case ('POST', '/auth/logout'):
@@ -107,10 +147,42 @@ class FakeServer {
       checkedInGym = gyms.firstWhere((g) => g['gymId'] == int.parse(checkIn.group(1)!));
       return json(201, {'checkInId': 1, 'gymId': checkedInGym!['gymId'], 'status': 'RESTING'});
     }
-    final status = RegExp(r'^/gyms/(\d+)/status$').firstMatch(path);
-    if (status != null) {
+    final gameMatch = RegExp(r'^/games/(\d+)(/.*)?$').firstMatch(path);
+    if (gameMatch != null) {
+      final id = int.parse(gameMatch.group(1)!);
+      final detail = games[id];
+      if (detail == null) return json(404, {'code': 'GAME_NOT_FOUND', 'message': '게임을 찾을 수 없어요.'});
+      final submissions = detail['submissions'] as List;
+      switch ((req.method, gameMatch.group(2))) {
+        case ('GET', null):
+          return json(200, detail);
+        case ('POST', '/scores') || ('PUT', '/scores/me'):
+          if (scoreError != null) return json(400, scoreError);
+          submissions.removeWhere((s) => s['userId'] == me['userId']);
+          submissions.add({...body!, 'userId': me['userId'], 'updatedAt': '2026-12-24T02:00:00Z'});
+          if (detail['status'] == 'IN_PROGRESS') {
+            detail['status'] = 'COLLECTING_SCORES'; // 첫 제출 = 게임 종료, 10분 안에 확정
+            detail['resultDeadline'] = DateTime.now()
+                .toUtc()
+                .add(const Duration(minutes: 7, seconds: 30))
+                .toIso8601String();
+          }
+          status = 'RESTING';
+          game = null;
+          pendingResultGameId = null;
+          lastGame = {'gameId': id, 'status': detail['status']};
+          return json(req.method == 'POST' ? 201 : 200, {'submissionId': 1, 'gameStatus': detail['status']});
+        case ('POST', '/no-shows'):
+          detail['status'] = 'CANCELLED';
+          status = 'QUEUED';
+          game = null;
+          return json(204, null);
+      }
+    }
+    final gymStatus = RegExp(r'^/gyms/(\d+)/status$').firstMatch(path);
+    if (gymStatus != null) {
       return json(200, {
-        'gymId': int.parse(status.group(1)!),
+        'gymId': int.parse(gymStatus.group(1)!),
         'checkedInCount': 7,
         'waitingCount': 3,
         'waitingGames': 1,
@@ -154,6 +226,9 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
   Tokens? savedTokens,
   FakeServer? server,
   LocationService? location,
+  ModePreference? modes,
+  ValueNotifier<String?>? lastMessage,
+  bool settle = true,
 }) async {
   server ??= FakeServer();
   final store = MemoryTokenStore(savedTokens);
@@ -169,11 +244,20 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
         auth: auth,
         location: location ?? FakeLocation(const LocationOk(here, precise: true)),
         fid: fid,
-        lastMessage: ValueNotifier(null),
+        lastMessage: lastMessage ?? ValueNotifier(null),
+        modePreference: modes ?? MemoryModePreference(),
+        pollInterval: null,
       ),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    // 계속 움직이는 화면(매칭 대기 중 진행 표시)은 끝나기를 기다릴 수 없어 몇 프레임만 넘긴다
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+  }
   return (server, store);
 }
 
