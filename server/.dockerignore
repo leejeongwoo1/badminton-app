@@ -4,3 +4,4 @@ out
 http
 *.md
 compose.yaml
+fly.sh

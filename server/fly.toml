@@ -17,10 +17,13 @@ primary_region = "nrt"          # 도쿄 (Fly.io에 서울 리전이 없음)
 [http_service]
   internal_port = 8080
   force_https = true
-  # 매칭 재시도·자동 체크아웃 같은 스케줄러가 서버 안에서 돌아가므로 절대 재우지 않는다
+  # 상용화 전이라 개발할 때만 켠다: server/fly.sh on / off (docs/배포.md)
+  # - 요청이 와도 저절로 켜지지 않게(auto_start false) → 끄면 확실히 꺼져 있다
+  # - 켜져 있는 동안은 재우지 않는다(auto_stop off): 매칭 재시도·자동 체크아웃 같은 스케줄러가 서버 안에서 돈다
+  # 상용화하면 auto_start_machines = true, min_machines_running = 1 로 되돌린다
   auto_stop_machines = "off"
-  auto_start_machines = true
-  min_machines_running = 1
+  auto_start_machines = false
+  min_machines_running = 0
 
   [[http_service.checks]]
     method = "GET"
