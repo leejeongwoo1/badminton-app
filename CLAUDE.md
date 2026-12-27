@@ -16,7 +16,7 @@
 | 서버 | Spring Boot **4.1** + Java 21, Gradle (`server/`) |
 | DB | PostgreSQL 17 (로컬은 `server/compose.yaml`, `docker compose up -d`) |
 | 마이그레이션 | Flyway (`server/src/main/resources/db/migration`) |
-| 앱 | Flutter 3.50, **Android만** (iOS 보류) (`app/`). 표시 이름 **번개민턴**(`AndroidManifest.xml`의 `android:label`, `MaterialApp.title`). 임시 패키지 `com.badmintonmatch.app`(출시 빌드 #38에서 확정, 그 전엔 바꾸지 않음). Firebase 설정 파일은 커밋 안 함 → `app/README.md` |
+| 앱 | Flutter 3.50, **Android만** (iOS 보류) (`app/`). 표시 이름 **번개민턴**(`AndroidManifest.xml`의 `android:label`, `MaterialApp.title`). 아이콘은 `app/assets/icon/app_icon.png`(C안) → `dart run flutter_launcher_icons`로 생성(설정은 `pubspec.yaml`). 브랜드 색은 `lib/theme/brand_colors.dart`(`BrandColors.primary` #FFD400, `dark` #14161B). 워드마크 로고는 `Wordmark` 위젯(`lib/theme/wordmark.dart`, 밝은/어두운 배경용 2종). 임시 패키지 `com.badmintonmatch.app`(출시 빌드 #38에서 확정, 그 전엔 바꾸지 않음). Firebase 설정 파일은 커밋 안 함 → `app/README.md` |
 | 배포 | **Fly.io**(서버, 도쿄, `badminton-match-api.fly.dev`) + **Supabase**(PostgreSQL 무료, 도쿄). `main` 머지 → CI 통과 → 자동 배포. **상용화 전이라 개발할 때만 켠다**(`server/fly.sh on`/`off`, 꺼져 있으면 배포돼도 꺼진 채). 운영 설정·비밀 값·명령은 `docs/배포.md` |
 | 푸시 | Firebase Cloud Messaging (`firebase-admin`), 기기 식별은 **설치 ID(FID)** (`setFid`). 키(`FCM_CREDENTIALS_FILE`)가 없으면 로그만 남김 |
 

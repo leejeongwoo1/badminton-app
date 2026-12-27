@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
 import '../auth/auth_controller.dart';
+import '../theme/wordmark.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -51,7 +52,6 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('로그인')),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -61,6 +61,10 @@ class _LoginScreenState extends State<LoginScreen> {
               crossAxisAlignment: .stretch,
               spacing: 16,
               children: [
+                const Padding(
+                  padding: EdgeInsets.only(top: 24, bottom: 8),
+                  child: Center(child: Wordmark()),
+                ),
                 TextFormField(
                   controller: _email,
                   decoration: const InputDecoration(labelText: '이메일'),
