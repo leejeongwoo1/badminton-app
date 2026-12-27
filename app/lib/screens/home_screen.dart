@@ -6,6 +6,7 @@ import '../api/api_client.dart';
 import '../app_services.dart';
 import '../match/match_api.dart';
 import 'checked_in_screen.dart';
+import 'delete_account_screen.dart';
 import 'gym_list_screen.dart';
 
 /// 로그인 후 첫 화면. GET /me/current로 지금 상황을 보고 화면을 고른다.
@@ -137,9 +138,19 @@ class AccountMenu extends StatelessWidget {
     return PopupMenuButton<String>(
       tooltip: '메뉴',
       onSelected: (value) {
-        if (value == 'logout') services.auth.logout();
+        switch (value) {
+          case 'logout':
+            services.auth.logout();
+          case 'delete':
+            Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => DeleteAccountScreen(auth: services.auth)),
+            );
+        }
       },
-      itemBuilder: (context) => const [PopupMenuItem(value: 'logout', child: Text('로그아웃'))],
+      itemBuilder: (context) => const [
+        PopupMenuItem(value: 'logout', child: Text('로그아웃')),
+        PopupMenuItem(value: 'delete', child: Text('회원 탈퇴')),
+      ],
     );
   }
 }

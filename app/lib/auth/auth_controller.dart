@@ -93,6 +93,15 @@ class AuthController extends ChangeNotifier {
     _setStatus(AuthStatus.loggedOut);
   }
 
+  /// 회원 탈퇴. 비밀번호가 틀리거나 체크인 중이면 [ApiException] (서버 메시지를 그대로 보여 주면 된다).
+  /// 성공하면 이 기기의 토큰을 지우고 로그인 화면으로.
+  Future<void> deleteAccount({required String password}) async {
+    await _api.delete('/users/me', {'password': password});
+    await _tokenStore.clear();
+    sessionMessage = '탈퇴했어요. 그동안 이용해 주셔서 감사합니다.';
+    _setStatus(AuthStatus.loggedOut);
+  }
+
   void _setStatus(AuthStatus next) {
     status = next;
     notifyListeners();

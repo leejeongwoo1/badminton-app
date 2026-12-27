@@ -70,6 +70,7 @@ class AuthorizationApiTest {
         return Stream.of(
                 Arguments.of("POST /auth/logout", post("/api/v1/auth/logout")),
                 Arguments.of("GET /users/me", get("/api/v1/users/me")),
+                Arguments.of("DELETE /users/me", delete("/api/v1/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"x\"}")),
                 Arguments.of("PUT /users/me/push-token", put("/api/v1/users/me/push-token").contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"t\"}")),
                 Arguments.of("GET /me/current", get("/api/v1/me/current")),
                 Arguments.of("GET /gyms", get("/api/v1/gyms").param("lat", "37.5").param("lng", "127.0")),
@@ -109,6 +110,12 @@ class AuthorizationApiTest {
         String payload = b64.encodeToString(("{\"sub\":\"" + userId + "\",\"exp\":" + (Instant.now().getEpochSecond() + 600) + "}")
                 .getBytes(StandardCharsets.UTF_8));
         mockMvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + header + "." + payload + "."))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void 없는_사용자의_토큰은_401() throws Exception {
+        mockMvc.perform(get("/api/v1/me/current").header("Authorization", "Bearer " + accessTokenIssuer.issue(Long.MAX_VALUE)))
                 .andExpect(status().isUnauthorized());
     }
 

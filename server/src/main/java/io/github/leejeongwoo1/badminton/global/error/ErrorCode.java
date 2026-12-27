@@ -24,6 +24,8 @@ public enum ErrorCode {
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "로그인이 필요해요."),
     ACCESS_DENIED(HttpStatus.FORBIDDEN, "권한이 없어요."),
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "이메일 또는 비밀번호가 맞지 않아요."),
+    WRONG_PASSWORD(HttpStatus.BAD_REQUEST, "비밀번호가 맞지 않아요."),
+    CHECKED_IN_CANNOT_DELETE(HttpStatus.CONFLICT, "체크아웃한 뒤에 탈퇴할 수 있어요."),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "요청이 너무 많아요. 잠시 후 다시 시도해 주세요."),
     INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "로그인이 만료됐어요. 다시 로그인해 주세요."),
 

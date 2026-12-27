@@ -7,7 +7,11 @@ import java.nio.charset.StandardCharsets;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import io.github.leejeongwoo1.badminton.global.security.ActiveUserTokenValidator;
+import io.github.leejeongwoo1.badminton.user.UserRepository;
 import org.springframework.context.annotation.Bean;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
@@ -43,6 +47,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
                         .requestMatchers("/error").permitAll()
+                        .requestMatchers("/account/delete").permitAll()   // 웹 계정 삭제 페이지 (이메일+비밀번호, 스토어 요건)
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()   // 배포 헬스 체크 (Fly.io)
                         .anyRequest().authenticated())
                 .oauth2ResourceServer(o -> o
@@ -61,10 +66,14 @@ public class SecurityConfig {
     }
 
     @Bean
-    public JwtDecoder jwtDecoder(JwtProperties properties) {
-        return NimbusJwtDecoder.withSecretKey(secretKey(properties))
+    public JwtDecoder jwtDecoder(JwtProperties properties, UserRepository userRepository) {
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(secretKey(properties))
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
+        // 기본 검사(만료 등) + 탈퇴한 사용자의 토큰 거부
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
+                JwtValidators.createDefault(), new ActiveUserTokenValidator(userRepository)));
+        return decoder;
     }
 
     private static SecretKey secretKey(JwtProperties properties) {

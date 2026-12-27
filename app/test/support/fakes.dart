@@ -75,6 +75,9 @@ class FakeServer {
   /// GET /games/{id} 응답 (gameId → 상세)
   final games = <int, Map<String, dynamic>>{};
 
+  /// 회원 탈퇴(DELETE /users/me)에 맞는 비밀번호
+  String accountPassword = 'password123';
+
   /// 점수 제출·수정에 돌려줄 에러 (null이면 성공)
   Map<String, dynamic>? scoreError;
 
@@ -139,6 +142,14 @@ class FakeServer {
       case ('DELETE', '/check-ins/current'):
         checkedInGym = null;
         status = 'RESTING';
+        return json(204, null);
+      case ('DELETE', '/users/me'):
+        if (body?['password'] != accountPassword) {
+          return json(400, {'code': 'WRONG_PASSWORD', 'message': '비밀번호가 맞지 않아요.'});
+        }
+        if (checkedInGym != null) {
+          return json(409, {'code': 'CHECKED_IN_CANNOT_DELETE', 'message': '체크아웃한 뒤에 탈퇴할 수 있어요.'});
+        }
         return json(204, null);
       case ('PUT', '/users/me/push-token'):
       case ('POST', '/auth/logout'):
