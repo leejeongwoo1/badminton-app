@@ -8,6 +8,9 @@ import '../location/location_service.dart';
 
 /// 체육관 등록: 체육관 안에서 현재 위치를 좌표로 등록한다. 등록한 사람이 관리자가 된다.
 /// 등록에 성공하면 true를 돌려주며 닫힌다.
+/// 대표번호: 02-123-4567, 031-1234-5678, 010-1234-5678, 1588-1234 (하이픈 생략 가능). 서버와 같은 규칙
+final phonePattern = RegExp(r'^(0\d{1,2}-?\d{3,4}-?\d{4}|1\d{3}-?\d{4})$');
+
 class GymRegisterScreen extends StatefulWidget {
   const GymRegisterScreen({super.key, required this.services});
 
@@ -21,6 +24,7 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
   final _formKey = GlobalKey<FormState>();
   final _name = TextEditingController();
   final _address = TextEditingController();
+  final _phone = TextEditingController();
   final _courtCount = TextEditingController();
   final _radius = TextEditingController(text: '100');
   bool _allDay = false;
@@ -42,6 +46,7 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
   void dispose() {
     _name.dispose();
     _address.dispose();
+    _phone.dispose();
     _courtCount.dispose();
     _radius.dispose();
     super.dispose();
@@ -87,6 +92,7 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
           openTime: _allDay ? '00:00' : _hhmm(_open),
           closeTime: _allDay ? '00:00' : _hhmm(_close),
           courtCount: int.parse(_courtCount.text),
+          phone: _phone.text.trim(),
         ),
       );
       if (mounted) Navigator.of(context).pop(true);
@@ -137,6 +143,17 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
                   },
                 ),
                 TextFormField(
+                  controller: _phone,
+                  decoration: const InputDecoration(
+                    labelText: '대표번호',
+                    helperText: '운영자가 이 번호로 체육관을 확인해요. 예: 031-123-4567',
+                  ),
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9-]'))],
+                  textInputAction: TextInputAction.next,
+                  validator: (v) => phonePattern.hasMatch(v?.trim() ?? '') ? null : '대표번호를 확인해 주세요. (예: 031-123-4567)',
+                ),
+                TextFormField(
                   controller: _courtCount,
                   decoration: const InputDecoration(labelText: '코트 수', suffixText: '면'),
                   keyboardType: TextInputType.number,
@@ -181,7 +198,8 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
                   validator: (v) => _intIn(v, 10, 1000, '반경은 10~1000m로 입력해 주세요.'),
                 ),
                 Text(
-                  '등록하면 이 체육관의 관리자가 돼요. 같은 위치(약 50m 안)에 이미 등록된 체육관이 있으면 등록할 수 없어요.',
+                  '운영자가 대표번호로 확인한 뒤 승인하면 목록에 나오고, 이 체육관의 관리자가 돼요. '
+                  '같은 위치(약 50m 안)에 이미 등록됐거나 신청 중인 체육관이 있으면 신청할 수 없어요.',
                   style: theme.textTheme.bodySmall,
                 ),
                 if (_error != null) Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
@@ -189,7 +207,7 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
                   onPressed: _submitting || _locating ? null : _submit,
                   child: _submitting
                       ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Text('등록하기'),
+                      : const Text('등록 신청'),
                 ),
               ],
             ),

@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.matching;
 
+import io.github.leejeongwoo1.badminton.support.TestGyms;
 import io.github.leejeongwoo1.badminton.checkin.CheckInService;
 import io.github.leejeongwoo1.badminton.checkin.dto.CheckInRequest;
 import io.github.leejeongwoo1.badminton.gym.Court;
@@ -32,8 +33,8 @@ public class MatchingTestFixture {
 
     public Long gym(int courtCount) {
         Long ownerId = user(Gender.MALE, Grade.C);
-        Gym gym = gymRepository.save(Gym.create("매칭테스트체육관", "제주",
-                AT_GYM.latitude(), AT_GYM.longitude(), 100, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT, ownerId));
+        Gym gym = TestGyms.saveApproved(gymRepository, "매칭테스트체육관", "제주",
+                AT_GYM.latitude(), AT_GYM.longitude(), 100, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT, ownerId);
         for (int n = 1; n <= courtCount; n++) {
             courtRepository.save(Court.create(gym, n));
         }

@@ -45,4 +45,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** access 토큰 검사용: 있고 탈퇴하지 않은 사용자인지 */
     boolean existsByIdAndDeletedAtIsNull(Long id);
+
+    /** 이 역할의 (탈퇴 안 한) 사용자 id. 새 체육관 신청 푸시를 ADMIN에게 보낼 때 */
+    @Query("select u.id from User u where u.role = :role and u.deletedAt is null order by u.id")
+    List<Long> findIdsByRole(@Param("role") Role role);
 }

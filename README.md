@@ -19,7 +19,24 @@
 - **불참 처리**: 게임 시작 후 3~10분 사이 불참 신고 → 게임 폐기, 나머지는 다시 매칭
 - **점수 입력**: 4명 모두 입력 가능, 첫 입력 후 10분 안에 입력값이 일치하면 기록 확정
 - **실력 지표**: 가입 시 급수로 초기 MMR 설정, 게임 결과로 MMR 갱신
-- **체육관 등록**: 누구나 등록(자동 승인, 위치 중복 확인), 등록자가 관리자
+- **체육관 등록**: 누구나 신청(현재 위치, 대표번호, 위치 중복 확인) → 운영자(ADMIN)가 앱에서 승인하면 목록에 나오고 신청자가 관리자
+
+## 운영자(ADMIN) 지정
+
+체육관 승인은 ADMIN만 한다 (앱 → 내 정보 → 체육관 승인). ADMIN 역할은 **API로 줄 수 없고 DB에서 직접** 바꾼다.
+Flyway 마이그레이션에 특정 계정을 넣지 않는다. 앱에서 평소처럼 가입한 계정을 아래처럼 바꾼다.
+
+```sql
+-- 1) 바꿀 계정 확인
+SELECT id, email, nickname, role FROM users WHERE email = '내이메일@example.com';
+-- 2) ADMIN으로 (되돌릴 때는 'USER')
+UPDATE users SET role = 'ADMIN' WHERE email = '내이메일@example.com' AND deleted_at IS NULL;
+```
+
+- **로컬**: `docker exec -it badminton-postgres psql -U badminton -d badminton` 에서 실행
+- **운영**: Supabase 대시보드 → SQL Editor 에서 실행 (접속 정보는 `docs/배포.md`)
+- 역할은 요청마다 DB에서 확인하므로 **다시 로그인할 필요 없이 바로** 적용된다. 앱의 내 정보 화면을 다시 열면 '체육관 승인' 메뉴가 보인다.
+- 새 체육관 신청 푸시는 ADMIN 계정의 기기로 간다 (앱에서 로그인해 푸시 토큰이 등록돼 있어야 함).
 
 ## 기술 스택
 

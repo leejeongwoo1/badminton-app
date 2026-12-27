@@ -1,4 +1,4 @@
-### 체육관 등록 (먼저 auth.http의 "로그인"을 실행하면 accessToken이 채워짐)
+### 체육관 등록 신청 → 승인 대기(PENDING). admin.http로 승인해야 목록·체크인에 나옴 (먼저 auth.http의 "로그인"을 실행하면 accessToken이 채워짐)
 POST http://localhost:8080/api/v1/gyms
 Content-Type: application/json
 Authorization: Bearer {{accessToken}}
@@ -11,7 +11,8 @@ Authorization: Bearer {{accessToken}}
   "authRadiusM": 100,
   "openTime": "06:00",
   "closeTime": "22:00",
-  "courtCount": 6
+  "courtCount": 6,
+  "phone": "031-123-4567"
 }
 
 ### 같은 위치에 또 등록 → 409 DUPLICATE_GYM
@@ -27,7 +28,8 @@ Authorization: Bearer {{accessToken}}
   "authRadiusM": 100,
   "openTime": "06:00",
   "closeTime": "22:00",
-  "courtCount": 4
+  "courtCount": 4,
+  "phone": "031-765-4321"
 }
 
 ### 체육관 조회 (등록 응답의 gymId로 바꾸기)

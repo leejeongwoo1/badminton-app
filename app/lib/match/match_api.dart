@@ -31,14 +31,25 @@ class MyInfo {
     : userId = json['userId'] as int,
       nickname = json['nickname'] as String,
       gender = json['gender'] == 'FEMALE' ? Gender.female : Gender.male,
+      grade = json['grade'] as String? ?? '',
       mmr = json['mmr'] as int,
-      gamesPlayed = json['gamesPlayed'] as int;
+      gamesPlayed = json['gamesPlayed'] as int,
+      isAdmin = json['role'] == 'ADMIN';
 
   final int userId;
   final String nickname;
   final Gender gender;
+
+  /// 서버 값 (BEGINNER/D/C/B/A)
+  final String grade;
   final int mmr;
   final int gamesPlayed;
+
+  /// 운영자(체육관 승인). 역할은 DB에서만 바꾼다
+  final bool isAdmin;
+
+  /// 화면에 보일 급수 (초심/D/C/B/A)
+  String get gradeLabel => grade == 'BEGINNER' ? '초심' : grade;
 
   List<GameMode> get allowedModes => [for (final m in GameMode.values) if (m.allows(gender)) m];
 }

@@ -2,6 +2,8 @@ package io.github.leejeongwoo1.badminton.gym;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.EnumType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -47,18 +49,26 @@ public class Gym {
     private LocalTime closeTime;          // 닫는 시각
 
     @Column(nullable = false)
-    private Long createdBy;               // 등록한 사용자의 id
+    private Long createdBy;               // 등록(신청)한 사용자의 id
+
+    /** 승인 상태 (V7). 신청하면 PENDING, ADMIN이 승인·반려. 바꿀 때는 GymRepository.changeStatus(조건부 UPDATE) */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private GymApprovalStatus status;
+
+    /** 대표번호 (ADMIN이 전화로 확인). V7 전에 등록된 체육관은 null */
+    private String phone;
 
     @Column(nullable = false, updatable = false)   // updatable = false: 한 번 저장하면 수정 불가
     private Instant createdAt;            // 등록 시각
 
     /**
-     * 새 체육관을 만든다 (체육관 등록할 때 사용)
+     * 체육관 등록 신청 (PENDING). ADMIN이 승인해야 목록·체크인에 나온다
      */
-    public static Gym create(String name, String address,
-                             BigDecimal latitude, BigDecimal longitude,
-                             int authRadiusM, LocalTime openTime, LocalTime closeTime,
-                             Long createdBy) {
+    public static Gym apply(String name, String address,
+                            BigDecimal latitude, BigDecimal longitude,
+                            int authRadiusM, LocalTime openTime, LocalTime closeTime,
+                            String phone, Long createdBy) {
         Gym gym = new Gym();              // 빈 체육관 객체를 하나 만든다
         gym.name = name;                  // 받은 값을 하나씩 채운다
         gym.address = address;
@@ -67,7 +77,9 @@ public class Gym {
         gym.authRadiusM = authRadiusM;
         gym.openTime = openTime;
         gym.closeTime = closeTime;
+        gym.phone = phone;
         gym.createdBy = createdBy;
+        gym.status = GymApprovalStatus.PENDING;
         gym.createdAt = Instant.now();    // 등록 시각은 받지 않고 "지금"으로 정한다
         return gym;                       // 다 채운 객체를 돌려준다
     }

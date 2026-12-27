@@ -27,7 +27,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 체육관 조회 (주변 목록, 이름 검색, 현황). 읽기만 한다. */
+/** 체육관 조회 (주변 목록, 이름 검색, 현황). 읽기만 한다. 승인된 체육관만 나온다. */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -52,8 +52,9 @@ public class GymQueryService {
         // 1) 위도·경도 사각형으로 DB에서 먼저 거른다 (경도 1도의 거리는 위도에 따라 줄어든다)
         double dLat = radiusM / METERS_PER_DEGREE_LAT;
         double dLng = radiusM / (METERS_PER_DEGREE_LAT * Math.max(Math.cos(Math.toRadians(lat)), 0.01));
-        List<Gym> candidates = gymRepository.findByLatitudeBetweenAndLongitudeBetween(
-                decimal(lat - dLat), decimal(lat + dLat), decimal(lng - dLng), decimal(lng + dLng));
+        List<Gym> candidates = gymRepository.findByLatitudeBetweenAndLongitudeBetweenAndStatus(
+                decimal(lat - dLat), decimal(lat + dLat), decimal(lng - dLng), decimal(lng + dLng),
+                GymApprovalStatus.APPROVED);
 
         // 2) 실제 거리로 원 안만 남기고 가까운 순으로
         record WithDistance(Gym gym, double distanceM) {
@@ -83,7 +84,7 @@ public class GymQueryService {
 
     /** 체육관 현황: 체크인 인원, 대기 인원, 코트별 상태 */
     public GymStatusResponse getStatus(Long gymId) {
-        if (!gymRepository.existsById(gymId)) {
+        if (!gymRepository.existsByIdAndStatus(gymId, GymApprovalStatus.APPROVED)) {
             throw new BusinessException(ErrorCode.GYM_NOT_FOUND);
         }
         // 코트를 쓰는 건 IN_PROGRESS 게임뿐 (첫 점수 제출 = 게임 종료 = 코트 반납)

@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.checkin;
 
+import io.github.leejeongwoo1.badminton.support.TestGyms;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -45,9 +46,9 @@ class CheckInServiceTest {
         userId = userRepository.save(User.create(
                 "checkin-" + suffix + "@test.com", "hash", "체크인" + suffix, Gender.MALE, Grade.C)).getId();
         // 00:00 ~ 00:00 = 24시간 운영 (테스트를 실행하는 시각과 무관하게)
-        gymId = gymRepository.save(Gym.create("체크인테스트체육관", "부산",
+        gymId = TestGyms.saveApproved(gymRepository, "체크인테스트체육관", "부산",
                 AT_GYM.latitude(), AT_GYM.longitude(), 100,
-                LocalTime.MIDNIGHT, LocalTime.MIDNIGHT, userId)).getId();
+                LocalTime.MIDNIGHT, LocalTime.MIDNIGHT, userId).getId();
     }
 
     @Test

@@ -9,8 +9,7 @@ import 'support/fakes.dart';
 const loggedIn = Tokens(accessToken: 'a', refreshToken: 'r');
 
 Future<void> openDeleteScreen(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('메뉴'));
-  await tester.pumpAndSettle();
+  await openMyInfo(tester);
   await tester.tap(find.text('회원 탈퇴'));
   await tester.pumpAndSettle();
 }

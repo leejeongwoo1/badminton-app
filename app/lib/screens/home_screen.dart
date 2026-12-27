@@ -6,7 +6,7 @@ import '../api/api_client.dart';
 import '../app_services.dart';
 import '../match/match_api.dart';
 import 'checked_in_screen.dart';
-import 'delete_account_screen.dart';
+import 'my_info_screen.dart';
 import 'gym_list_screen.dart';
 
 /// 로그인 후 첫 화면 (로그인 전에는 둘러보기 = [GymListScreen]이 맨 아래 화면). GET /me/current로 지금 상황을 보고 화면을 고른다.
@@ -129,7 +129,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 }
 
-/// 앱바 오른쪽 메뉴 (로그아웃)
+/// 앱바 오른쪽 버튼: 내 정보 (로그아웃·회원 탈퇴·운영자 메뉴는 그 안에)
 class AccountMenu extends StatelessWidget {
   const AccountMenu({super.key, required this.services});
 
@@ -137,22 +137,12 @@ class AccountMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return PopupMenuButton<String>(
-      tooltip: '메뉴',
-      onSelected: (value) {
-        switch (value) {
-          case 'logout':
-            services.auth.logout();
-          case 'delete':
-            Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => DeleteAccountScreen(auth: services.auth)),
-            );
-        }
-      },
-      itemBuilder: (context) => const [
-        PopupMenuItem(value: 'logout', child: Text('로그아웃')),
-        PopupMenuItem(value: 'delete', child: Text('회원 탈퇴')),
-      ],
+    return IconButton(
+      tooltip: '내 정보',
+      icon: const Icon(Icons.account_circle_outlined),
+      onPressed: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => MyInfoScreen(services: services)),
+      ),
     );
   }
 }

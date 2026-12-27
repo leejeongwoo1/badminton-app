@@ -23,7 +23,7 @@
 | 200 / 201 | 성공 / 생성됨 | |
 | 400 | 요청 값이 잘못됨 | 점수 규칙 위반, 성별과 맞지 않는 모드 |
 | 401 | 로그인 필요 | 토큰 없음/만료 |
-| 403 | 권한 없음 | 반경 밖(체크인 시), 운영 시간 아님, 남의 게임 |
+| 403 | 권한 없음 | 반경 밖(체크인 시), 운영 시간 아님, 남의 게임, ADMIN 아님(`NOT_ADMIN`) |
 | 404 | 대상 없음 | |
 | 409 | **현재 상태에서 할 수 없는 요청** | 상태 다이어그램에 없는 전이 (예: 게임 중에 체크아웃) |
 | 429 | 요청이 너무 많음 (`TOO_MANY_REQUESTS`) | 로그인·회원가입 횟수 제한 |
@@ -101,10 +101,11 @@
 
 ```json
 { "userId": 1, "nickname": "정우", "gender": "MALE", "grade": "C",
-  "mmr": 1234, "gamesPlayed": 12 }
+  "mmr": 1234, "gamesPlayed": 12, "role": "USER" }
 ```
 
 - `gamesPlayed`: 결과가 확정(`CONFIRMED`)된 게임 수
+- `role`: `USER` / `ADMIN`. 앱은 `ADMIN`일 때만 내 정보에 '체육관 승인'을 보인다. **API로는 바꿀 수 없고 DB에서 직접 지정** (README '운영자(ADMIN) 지정'). 가입 요청에 `role`을 넣어도 무시하고 `USER`
 - 앱은 성별에 맞는 게임 모드만 보여 주고, 게임 화면에서 내 팀을 찾는 데 쓴다
 
 ### `DELETE /users/me` 회원 탈퇴 ✅ 구현됨
@@ -131,6 +132,7 @@
 
 ## 2. 체육관 조회
 
+> **승인된(`APPROVED`) 체육관만** 나온다. 승인 대기·반려된 체육관은 목록·검색에 없고 상세·현황·체크인은 `404 GYM_NOT_FOUND` (신청자는 `GET /users/me/gyms`에서 상태 확인).
 > **토큰 없이도 된다** (로그인 전 둘러보기). 토큰 없이 부르면 IP당 1분에 120번까지(세 API 합산, 넘으면 `429 TOO_MANY_REQUESTS`), 토큰이 있으면 제한 없음. 체육관 등록(`POST /gyms`)·체크인은 토큰 필요.
 
 ### `GET /gyms?lat={lat}&lng={lng}&radiusKm=5` 주변 체육관 목록 ✅ 구현됨
@@ -392,9 +394,12 @@
 | `SCORE_MISMATCH` | 불일치 | 점수 입력자 | "입력한 점수가 서로 달라요 (10분 안에 수정)" |
 | `RESULT_CONFIRMED` | 확정 | 4명 | "21:18 승리! MMR +14" |
 | `AUTO_CHECKED_OUT` | 자동 체크아웃 | 본인 | "90분 동안 활동이 없어 체크아웃됐어요" |
+| `GYM_APPLIED` | 체육관 등록 신청 | ADMIN 모두 | "새 체육관 등록 신청: OO체육관" |
+| `GYM_APPROVED` | 승인 | 신청자 | "'OO체육관' 체육관이 승인됐어요. 이제 체크인할 수 있어요." |
+| `GYM_REJECTED` | 반려 | 신청자 | "'OO체육관' 체육관 등록이 반려됐어요. 사유: …" |
 
 - ✅ 구현됨. 문구는 위 표대로(`GAME_CANCELLED`는 불참이면 "참가자 불참으로 다시 매칭할게요", 코트 대기 중 이탈이면 "참가자가 나가서 다시 매칭할게요", `RESULT_CONFIRMED`는 내 팀 기준 "21:18 승리! MMR +16" / "18:21 패배 MMR -16")
-- 알림 제목: 매칭 완료 / 게임 시작 / 다시 매칭 중 / 점수 입력 / 점수 불일치 / 결과 확정 / 체크아웃
+- 알림 제목: 매칭 완료 / 게임 시작 / 다시 매칭 중 / 점수 입력 / 점수 불일치 / 결과 확정 / 체크아웃 / 체육관 등록 신청 / 체육관 승인 / 체육관 반려
 - 데이터: `{ "type": "COURT_ASSIGNED", "gameId": "301" }` (`gameId`는 게임 관련 알림만, 값은 문자열)
 - 상태를 바꾼 트랜잭션이 **커밋된 뒤에만** 비동기로 발송 (롤백되면 안 보냄)
 - 앱은 푸시를 받으면 `GET /me/current`로 최신 상태를 다시 불러온다. (푸시는 "뭔가 바뀌었다"는 신호로만 쓰고, 내용은 항상 서버에서 조회)
@@ -403,15 +408,14 @@
 
 ## 8. 체육관 관리
 
-> 로그인(JWT) 구현 전까지는 요청 헤더 `X-User-Id`로 사용자를 임시 식별한다.
-
-### `POST /gyms` 체육관 등록 ✅ 구현됨
+### `POST /gyms` 체육관 등록 신청 ✅ 구현됨
 
 ```json
-// request (header: X-User-Id: 1)
+// request
 { "name": "OO체육관", "address": "경기도 용인시 기흥구",
   "latitude": 37.2410, "longitude": 127.0800, "authRadiusM": 100,
-  "openTime": "06:00", "closeTime": "22:00", "courtCount": 6 }
+  "openTime": "06:00", "closeTime": "22:00", "courtCount": 6,
+  "phone": "031-123-4567" }
 // 201 response
 { "gymId": 1, "name": "OO체육관", "courtCount": 6 }
 ```
@@ -419,11 +423,23 @@
 | 검사 | 실패 시 |
 |---|---|
 | 이름·주소 필수, 위도 -90~90, 경도 -180~180, 반경 10~1000m, 코트 1~30개 | `400 INVALID_REQUEST` |
+| 대표번호 필수: `02-123-4567`, `031-1234-5678`, `010-1234-5678`, `1588-1234` 꼴 (하이픈 생략 가능) | `400 INVALID_REQUEST` |
 | 등록하는 사용자가 존재하는가 | `404 USER_NOT_FOUND` |
-| 위도·경도 ±0.0005도(약 50m) 안에 이미 체육관이 있는가 | `409 DUPLICATE_GYM` |
+| 위도·경도 ±0.0005도(약 50m) 안에 **승인됐거나 승인 대기 중인** 체육관이 있는가 (반려된 건 제외) | `409 DUPLICATE_GYM` |
 
-- 자동 승인. 등록자는 `gym_managers`에 관리자로 저장
-- 코트는 1번 ~ `courtCount`번까지 `AVAILABLE` 상태로 생성
+- **승인 대기(`PENDING`)로 저장**. ADMIN이 승인하면 목록·체크인에 나오고, 그때 신청자를 `gym_managers`에 관리자로 저장
+- ADMIN 모두에게 `GYM_APPLIED` 푸시
+- 코트는 1번 ~ `courtCount`번까지 `AVAILABLE` 상태로 생성 (승인 전에도 만들어 둠)
+
+### `GET /users/me/gyms` 내가 신청한 체육관 ✅ 구현됨
+
+```json
+[{ "gymId": 5, "name": "OO체육관", "address": "…", "status": "REJECTED",
+   "createdAt": "2026-12-27T03:05:00Z",
+   "rejectReason": "대표번호로 연락이 안 돼요.", "reviewedAt": "2026-12-27T04:00:00Z" }]
+```
+
+- 최근 신청부터. `status`: `PENDING` / `APPROVED` / `REJECTED`. `rejectReason`·`reviewedAt`은 마지막 처리 (반려가 아니면 사유 null, 처리 전이면 둘 다 null)
 
 ### `GET /gyms/{gymId}` 체육관 조회 ✅ 구현됨
 
@@ -437,7 +453,45 @@
   "courts": [ { "courtNumber": 1, "status": "AVAILABLE" }, … ] }
 ```
 
-- 에러: `404 GYM_NOT_FOUND`
+- 에러: `404 GYM_NOT_FOUND` (승인 전·반려된 체육관도)
+
+### 체육관 승인 (ADMIN 전용) ✅ 구현됨
+
+모두 토큰 필요 + **ADMIN만** (아니면 `403 NOT_ADMIN`). 역할은 요청마다 DB에서 확인(토큰에 넣지 않음). 관리자 화면은 앱 안에만 있다 (내 정보 → 체육관 승인).
+
+#### `GET /admin/gyms?status=PENDING` 상태별 신청 목록
+
+```json
+[{ "gymId": 5, "name": "OO체육관", "address": "…", "latitude": 37.2410, "longitude": 127.0800,
+   "phone": "031-123-4567", "openTime": "06:00", "closeTime": "22:00", "authRadiusM": 100,
+   "courtCount": 6, "status": "PENDING", "createdAt": "2026-12-27T03:05:00Z",
+   "applicant": { "userId": 9, "nickname": "신청자" },
+   "lastReview": null }]
+```
+
+- `status`: `PENDING`(기본) / `APPROVED` / `REJECTED`, 잘못된 값이면 `400 INVALID_REQUEST`. 최대 100개, 대기는 오래된 신청부터·처리된 건 최근부터
+- `phone`은 V7 이전에 등록된 체육관이면 null. `lastReview` = 마지막 처리 `{ result, reason, reviewerNickname, reviewedAt }`
+
+#### `POST /admin/gyms/{gymId}/approve` 승인
+
+```json
+// 200 response
+{ "gymId": 5, "status": "APPROVED", "reason": null, "reviewedAt": "2026-12-27T04:00:00Z" }
+```
+
+- `PENDING`일 때만 조건부 UPDATE → 아니면 `409 GYM_NOT_PENDING`, 없는 체육관 `404 GYM_NOT_FOUND`
+- 이력(`gym_reviews`: 누가, 언제, 결과) 저장, 신청자를 관리자로 저장, 신청자에게 `GYM_APPROVED` 푸시
+
+#### `POST /admin/gyms/{gymId}/reject` 반려
+
+```json
+// request
+{ "reason": "대표번호로 연락이 안 돼요." }
+```
+
+- 사유 필수(앞뒤 공백 제거 후 1~500자, 아니면 `400 INVALID_REQUEST`), 신청자에게 그대로 보인다
+- `PENDING`일 때만 → 아니면 `409 GYM_NOT_PENDING`. 이력(사유 포함) 저장, 신청자에게 `GYM_REJECTED` 푸시(사유 포함)
+- 반려된 자리(50m)에는 다시 신청할 수 있다
 
 ### 나중에 구현
 

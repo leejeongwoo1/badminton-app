@@ -47,6 +47,11 @@ public class User {
     @Column(nullable = false)
     private int mmr;
 
+    /** 역할 (V7). 가입하면 USER, ADMIN은 DB에서만 바꾼다 */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private Role role;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -56,6 +61,10 @@ public class User {
 
     /** 탈퇴한 사람의 닉네임 대신 보여 줄 이름 */
     public static final String DELETED_NICKNAME = "탈퇴한 사용자";
+
+    public boolean isAdmin() {
+        return role == Role.ADMIN;
+    }
 
     public boolean isDeleted() {
         return deletedAt != null;
@@ -75,6 +84,7 @@ public class User {
         user.gender = gender;
         user.grade = grade;
         user.mmr = grade.getInitialMmr();
+        user.role = Role.USER;
         user.createdAt = Instant.now();
         return user;
     }

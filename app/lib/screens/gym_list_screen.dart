@@ -113,7 +113,9 @@ class _GymListScreenState extends State<GymListScreen> {
     final registered = await navigator
         .push<bool>(MaterialPageRoute(builder: (_) => GymRegisterScreen(services: widget.services)));
     if (registered != true) return;
-    messenger.showSnackBar(const SnackBar(content: Text('체육관을 등록했어요. 이제 체크인할 수 있어요.')));
+    messenger.showSnackBar(
+      const SnackBar(content: Text('등록 신청했어요. 운영자가 확인하고 승인하면 알려 드릴게요. (내 정보에서 확인)')),
+    );
     if (mounted) {
       _searchController.clear();
       _searching = false;
