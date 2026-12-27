@@ -55,15 +55,44 @@ Future<void> main() async {
   await push.start();
 }
 
-class BadmintonApp extends StatelessWidget {
+class BadmintonApp extends StatefulWidget {
   const BadmintonApp({super.key, required this.services});
 
   final AppServices services;
 
   @override
+  State<BadmintonApp> createState() => _BadmintonAppState();
+}
+
+class _BadmintonAppState extends State<BadmintonApp> {
+  final _navigatorKey = GlobalKey<NavigatorState>();
+
+  AppServices get services => widget.services;
+
+  @override
+  void initState() {
+    super.initState();
+    services.auth.addListener(_onAuthChanged);
+  }
+
+  @override
+  void dispose() {
+    services.auth.removeListener(_onAuthChanged);
+    super.dispose();
+  }
+
+  /// 로그아웃·로그인 만료·회원 탈퇴: 위에 쌓인 화면(체육관 상세 등)을 모두 닫고 로그인 화면만 남긴다
+  void _onAuthChanged() {
+    if (services.auth.status == AuthStatus.loggedOut) {
+      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return MaterialApp(
       title: '배드민턴 매칭',
+      navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
       theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.green)),
       // 로그인 상태가 바뀌면 첫 화면을 바꾼다 (로그인 ↔ 홈)

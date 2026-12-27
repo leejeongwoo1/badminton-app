@@ -58,7 +58,7 @@ class ApiClient {
   Future<Map<String, dynamic>?> put(String path, [Map<String, dynamic>? body]) async =>
       await _authed('PUT', path, body) as Map<String, dynamic>?;
 
-  Future<void> delete(String path) => _authed('DELETE', path);
+  Future<void> delete(String path, [Map<String, dynamic>? body]) => _authed('DELETE', path, body);
 
   Future<Object?> _authed(String method, String path, [Map<String, dynamic>? body]) async {
     var response = await _sendAuthed(method, path, body);

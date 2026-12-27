@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.user;
 
+import java.time.Instant;
 import java.util.Optional;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -30,4 +31,18 @@ public interface UserRepository extends JpaRepository<User, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update User u set u.mmr = :mmr where u.id = :id")
     int updateMmr(@Param("id") Long id, @Param("mmr") int mmr);
+
+    /**
+     * 탈퇴 = 익명화. 체크인 중이 아니고 아직 탈퇴하지 않았을 때만 (조건부 UPDATE, 바뀐 행 0개면 탈퇴 불가)
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update User u set u.email = null, u.nickname = null, u.passwordHash = null, u.deletedAt = :now
+            where u.id = :id and u.deletedAt is null
+              and not exists (select c.id from CheckIn c where c.userId = :id and c.checkedOutAt is null)
+            """)
+    int anonymize(@Param("id") Long id, @Param("now") Instant now);
+
+    /** access 토큰 검사용: 있고 탈퇴하지 않은 사용자인지 */
+    boolean existsByIdAndDeletedAtIsNull(Long id);
 }

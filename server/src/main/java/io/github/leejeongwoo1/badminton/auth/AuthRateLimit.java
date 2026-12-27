@@ -46,6 +46,17 @@ public class AuthRateLimit {
         rateLimiter.tryAcquire(emailKey(email), loginFailuresPerEmail, LOGIN_WINDOW);
     }
 
+    /** 앱에서 탈퇴할 때 비밀번호 확인 전: 한 사용자가 10분에 10번 틀렸으면 잠시 막음 (토큰을 가진 사람의 비밀번호 대입 막기) */
+    public void beforePasswordConfirm(Long userId) {
+        if (rateLimiter.isExhausted("confirm-user:" + userId, loginFailuresPerEmail)) {
+            throw new BusinessException(ErrorCode.TOO_MANY_REQUESTS);
+        }
+    }
+
+    public void passwordConfirmFailed(Long userId) {
+        rateLimiter.tryAcquire("confirm-user:" + userId, loginFailuresPerEmail, LOGIN_WINDOW);
+    }
+
     /** 회원가입 시도 전: IP당 1시간에 20번 */
     public void beforeSignup(String ip) {
         if (!rateLimiter.tryAcquire("signup-ip:" + ip, signupPerIp, SIGNUP_WINDOW)) {

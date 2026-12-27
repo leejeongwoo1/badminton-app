@@ -74,7 +74,7 @@ public class GameQueryService {
 
     private Map<Long, String> nicknames(List<GamePlayer> players) {
         return userRepository.findAllById(players.stream().map(GamePlayer::getUserId).toList()).stream()
-                .collect(Collectors.toMap(User::getId, User::getNickname));
+                .collect(Collectors.toMap(User::getId, User::getDisplayNickname));   // 탈퇴한 사람은 "탈퇴한 사용자"
     }
 
     private Integer courtNumber(Game game) {
