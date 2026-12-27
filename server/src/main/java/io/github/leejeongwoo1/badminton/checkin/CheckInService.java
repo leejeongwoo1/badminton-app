@@ -5,6 +5,7 @@ import io.github.leejeongwoo1.badminton.checkin.dto.CheckInResponse;
 import io.github.leejeongwoo1.badminton.global.error.BusinessException;
 import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.gym.Gym;
+import io.github.leejeongwoo1.badminton.gym.GymApprovalStatus;
 import io.github.leejeongwoo1.badminton.gym.GymRepository;
 import io.github.leejeongwoo1.badminton.matching.MatchingService;
 import io.github.leejeongwoo1.badminton.push.PushEvent;
@@ -61,7 +62,8 @@ public class CheckInService {
         if (!userRepository.existsById(userId)) {
             throw new BusinessException(ErrorCode.USER_NOT_FOUND);
         }
-        Gym gym = gymRepository.findById(gymId)
+        // 승인 전·반려된 체육관에는 체크인할 수 없다 (없는 체육관처럼)
+        Gym gym = gymRepository.findByIdAndStatus(gymId, GymApprovalStatus.APPROVED)
                 .orElseThrow(() -> new BusinessException(ErrorCode.GYM_NOT_FOUND));
 
         if (!OperatingHours.isOpen(gym.getOpenTime(), gym.getCloseTime(), LocalTime.now(clock))) {

@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.gym;
 
+import io.github.leejeongwoo1.badminton.support.TestGyms;
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.everyItem;
@@ -72,10 +73,10 @@ class GymQueryApiTest {
     /** 중심에서 북쪽으로 meters만큼 떨어진 곳에 체육관 */
     Gym gymNorthOf(double meters, String name, int courts, LocalTime open, LocalTime close) {
         double lat = centerLat + meters / 111_320.0;
-        Gym gym = gymRepository.save(Gym.create(name, "테스트 주소",
+        Gym gym = TestGyms.saveApproved(gymRepository, name, "테스트 주소",
                 BigDecimal.valueOf(lat).setScale(6, RoundingMode.HALF_UP),
                 BigDecimal.valueOf(centerLng).setScale(6, RoundingMode.HALF_UP),
-                100, open, close, ownerId));
+                100, open, close, ownerId);
         for (int n = 1; n <= courts; n++) {
             courtRepository.save(Court.create(gym, n));
         }

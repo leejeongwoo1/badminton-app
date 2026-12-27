@@ -71,6 +71,7 @@ class GymRegistration {
     required this.openTime,
     required this.closeTime,
     required this.courtCount,
+    required this.phone,
   });
 
   final String name;
@@ -82,6 +83,43 @@ class GymRegistration {
   final String openTime;
   final String closeTime;
   final int courtCount;
+
+  /// 대표번호 (운영자가 승인 전에 전화로 확인)
+  final String phone;
+}
+
+enum ApprovalStatus {
+  pending('승인 대기'),
+  approved('승인됨'),
+  rejected('반려됨');
+
+  const ApprovalStatus(this.label);
+
+  final String label;
+
+  static ApprovalStatus parse(String value) => switch (value) {
+    'APPROVED' => approved,
+    'REJECTED' => rejected,
+    _ => pending,
+  };
+
+  String get apiValue => name.toUpperCase();
+}
+
+/// 내가 신청한 체육관 (GET /users/me/gyms)
+class MyGym {
+  MyGym.fromJson(Map<String, dynamic> json)
+    : id = json['gymId'] as int,
+      name = json['name'] as String,
+      address = json['address'] as String,
+      status = ApprovalStatus.parse(json['status'] as String),
+      rejectReason = json['rejectReason'] as String?;
+
+  final int id;
+  final String name;
+  final String address;
+  final ApprovalStatus status;
+  final String? rejectReason;
 }
 
 class GymApi {
@@ -119,8 +157,15 @@ class GymApi {
       'openTime': r.openTime,
       'closeTime': r.closeTime,
       'courtCount': r.courtCount,
+      'phone': r.phone,
     });
     return json!['gymId'] as int;
+  }
+
+  /// 내가 신청한 체육관 (최근 신청부터)
+  Future<List<MyGym>> mine() async {
+    final list = await _api.getList('/users/me/gyms');
+    return [for (final g in list) MyGym.fromJson(g as Map<String, dynamic>)];
   }
 
   /// DB 컬럼이 소수점 6자리(약 10cm)라 맞춰 보낸다

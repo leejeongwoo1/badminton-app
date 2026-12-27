@@ -81,3 +81,42 @@ class _GymMapState extends State<GymMap> {
     );
   }
 }
+
+/// 체육관 하나의 위치 (관리자 승인 화면). Client ID가 없으면 지도 대신 좌표만 보여 준다
+class GymLocationMap extends StatelessWidget {
+  const GymLocationMap({super.key, required this.name, required this.position, this.height = 220});
+
+  final String name;
+  final LatLng position;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final at = NLatLng(position.latitude, position.longitude);
+    final coords = '${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}';
+    if (naverMapClientId.isEmpty) {
+      final theme = Theme.of(context);
+      return Container(
+        height: 96,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: theme.colorScheme.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text('지도 없음 (네이버 지도 Client ID 필요)\n$coords', textAlign: TextAlign.center),
+      );
+    }
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: SizedBox(
+        height: height,
+        child: NaverMap(
+          options: NaverMapViewOptions(initialCameraPosition: NCameraPosition(target: at, zoom: 16)),
+          onMapReady: (controller) => controller.addOverlay(
+            NMarker(id: 'gym', position: at, caption: NOverlayCaption(text: name)),
+          ),
+        ),
+      ),
+    );
+  }
+}

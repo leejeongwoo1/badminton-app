@@ -13,7 +13,10 @@ public enum PushType {
     SCORE_REQUEST("점수 입력"),
     SCORE_MISMATCH("점수 불일치"),
     RESULT_CONFIRMED("결과 확정"),
-    AUTO_CHECKED_OUT("체크아웃");
+    AUTO_CHECKED_OUT("체크아웃"),
+    GYM_APPLIED("체육관 등록 신청"),
+    GYM_APPROVED("체육관 승인"),
+    GYM_REJECTED("체육관 반려");
 
     private final String title;
 }

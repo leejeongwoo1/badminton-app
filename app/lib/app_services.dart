@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
+import 'package:url_launcher/url_launcher.dart';
 
+import 'admin/admin_api.dart';
 import 'api/api_client.dart';
 import 'auth/auth_controller.dart';
 import 'gym/gym_api.dart';
@@ -13,6 +15,13 @@ class RefreshSignal extends ChangeNotifier {
   void fire() => notifyListeners();
 }
 
+typedef PhoneDialer = Future<void> Function(String phone);
+
+/// 전화 앱에 번호를 띄운다 (바로 걸지는 않음, 전화 권한 필요 없음)
+Future<void> launchDialer(String phone) async {
+  await launchUrl(Uri(scheme: 'tel', path: phone.replaceAll(RegExp(r'[^0-9+]'), '')));
+}
+
 /// 화면들이 함께 쓰는 객체 묶음. 테스트에서는 가짜로 바꿔 끼운다.
 class AppServices {
   AppServices({
@@ -23,13 +32,20 @@ class AppServices {
     required this.lastMessage,
     required this.modePreference,
     this.pollInterval = const Duration(seconds: 10),
-  }) : gyms = GymApi(api),
+    PhoneDialer? dial,
+  }) : dial = dial ?? launchDialer,
+       admin = AdminApi(api),
+       gyms = GymApi(api),
        match = MatchApi(api),
        refresh = RefreshSignal();
 
   final ApiClient api;
   final AuthController auth;
   final GymApi gyms;
+  final AdminApi admin;
+
+  /// 전화 앱을 연다 (관리자 화면의 대표번호). 테스트에서는 가짜로
+  final PhoneDialer dial;
   final MatchApi match;
   final ModePreference modePreference;
   final RefreshSignal refresh;

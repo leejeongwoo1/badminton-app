@@ -32,6 +32,10 @@ public enum ErrorCode {
     //체육관
     GYM_NOT_FOUND(HttpStatus.NOT_FOUND, "체육관을 찾을 수 없어요."),
     DUPLICATE_GYM(HttpStatus.CONFLICT, "같은 위치에 체육관이 등록되어 있어요."),
+    GYM_NOT_PENDING(HttpStatus.CONFLICT, "이미 처리된 신청이에요."),
+
+    // 관리자
+    NOT_ADMIN(HttpStatus.FORBIDDEN, "관리자만 할 수 있어요."),
 
     // 체크인
     OUTSIDE_OPERATING_HOURS(HttpStatus.FORBIDDEN, "지금은 체육관 운영 시간이 아니에요."),

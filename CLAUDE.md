@@ -42,7 +42,8 @@ docker compose up -d     # 로컬 DB
 
 ## 확정된 도메인 규칙 (바꾸려면 정우에게 먼저 확인)
 
-- **체육관**: 누구나 등록, 자동 승인. 위도·경도 ±0.0005도(약 50m) 안에 이미 있으면 `DUPLICATE_GYM`. 등록자가 관리자(`gym_managers`). 관리자도 일반 플레이어 기능을 모두 씀(모드 전환 없음, 권한만 추가). 코트 점검 기능 없음.
+- **체육관**: 누구나 신청(현재 위치 + 대표번호 필수) → **ADMIN이 앱에서 승인**해야 목록·검색·상세·체크인에 나옴(승인 전·반려는 404, 신청자만 `GET /users/me/gyms`에서 상태·반려 사유 확인). 위도·경도 ±0.0005도(약 50m) 안에 승인·대기 중인 체육관이 있으면 `DUPLICATE_GYM`(반려된 자리는 재신청 가능). **승인될 때** 신청자가 관리자(`gym_managers`). 승인·반려는 `PENDING`일 때만(아니면 409), 반려는 사유 필수, 이력은 `gym_reviews`. 푸시: 신청 → ADMIN 모두, 결과 → 신청자. 국세청 확인 없음(ADMIN이 대표번호로 직접 확인).
+- **ADMIN**: `users.role`(USER/ADMIN). **API로 부여 불가, DB에서 직접 지정**(README '운영자(ADMIN) 지정'), Flyway에 특정 계정 넣지 않음. 권한은 요청마다 DB에서 확인(`AdminGuard`, 토큰에 역할 없음). 관리자 화면은 앱 안(내 정보 → 체육관 승인)에만, 별도 관리자 웹 없음. 관리자도 일반 플레이어 기능을 모두 씀(모드 전환 없음, 권한만 추가). 코트 점검 기능 없음.
 - **체크인**: 운영 시간(Asia/Seoul, 자정 넘김·24시간 지원) + GPS 반경 안에서만. 위치는 **체크인할 때 한 번만** 확인(heartbeat·백그라운드 위치 추적 없음). 사용자당 진행 중인 체크인 1개.
 - **자동 체크아웃**: `last_active_at`(체크인·매칭 시작·게임 시작 때 갱신) 후 **90분**. 게임 중이면 제외.
 - **급수/MMR**: 가입 시 급수(BEGINNER/D/C/B/A, **수정 불가**)로 초기 MMR(800/1000/1200/1400/1600). 이후 매칭은 MMR만 사용. 배치고사·승급전·강등 없음.
@@ -66,6 +67,8 @@ docker compose up -d     # 로컬 DB
 - `check_ins.status`(사용자): RESTING / QUEUED / MATCHED / PLAYING / AWAITING_RESULT / CHECKED_OUT
 - `games.status`: WAITING_COURT / IN_PROGRESS / COLLECTING_SCORES / DISPUTED / CONFIRMED / VOIDED / CANCELLED
 - `courts.status`: AVAILABLE / IN_USE (게임 상태에 따라 서버만 바꿈)
+- `gyms.status`: PENDING / APPROVED / REJECTED (ADMIN 승인·반려, V7. 기존 체육관은 APPROVED)
+- `users.role`: USER / ADMIN (DB에서만 바꿈)
 - `queue_entries.status`: WAITING / MATCHED / CANCELLED
 
 ## 코드 규칙
@@ -84,7 +87,7 @@ docker compose up -d     # 로컬 DB
   - 운영 시간 의존 테스트는 24시간 체육관(00:00~00:00) 사용.
 - **개발 전용 기능**은 `dev` 패키지에 두고 모든 빈에 `@Profile("local")`(운영에선 빈이 없어 404). `BotDisabledTest`가 빠뜨림을 잡는다. local 설정은 `application-local.properties`, 운영은 local 프로필을 켜지 않는다(`bootRun`만 기본 local).
 - **개발용 봇**: `POST/DELETE /api/v1/dev/gyms/{gymId}/bots`(`server/http/bots.http`). 봇 = 이메일 `@bot.local`인 실제 사용자(회원가입은 이 도메인 거부), `BotRunner`가 10초마다 점수 제출·재대기. 혼자서 매칭·게임 흐름을 시험할 때 쓴다.
-- **보안**: 남의 데이터를 다루는 API는 서비스에서 권한 확인(예: 게임은 `requireParticipant` → `403 NOT_PARTICIPANT`)하고 `AuthorizationApiTest`에 외부인 테스트 추가. 새 보호 API는 `AuthorizationApiTest.protectedApis`에도 넣는다. 토큰 없이 여는 경로를 늘리면 횟수 제한(`RateLimiter`) 검토. 운영 설정은 `ProductionProfileTest`(prod 프로필)로 확인. 자세한 건 `docs/배포.md`의 보안.
+- **보안**: 남의 데이터를 다루는 API는 서비스에서 권한 확인(예: 게임은 `requireParticipant` → `403 NOT_PARTICIPANT`, 관리자 API는 `AdminGuard.requireAdmin` → `403 NOT_ADMIN`)하고 `AuthorizationApiTest`에 외부인 테스트 추가. 새 보호 API는 `AuthorizationApiTest.protectedApis`에도 넣는다. 토큰 없이 여는 경로를 늘리면 횟수 제한(`RateLimiter`) 검토. 운영 설정은 `ProductionProfileTest`(prod 프로필)로 확인. 자세한 건 `docs/배포.md`의 보안.
 - 사용자 식별: 컨트롤러 파라미터에 `@CurrentUserId Long userId` (access 토큰의 `sub`). 토큰 없이 허용할 경로는 `SecurityConfig`에 추가. 테스트에서 토큰이 필요하면 `AccessTokenIssuer.issue(userId)`.
 
 ## Git 작업 방식

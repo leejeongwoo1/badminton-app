@@ -19,7 +19,7 @@ void main() {
       savedTokens: const Tokens(accessToken: 'a', refreshToken: 'r'),
     );
     expect(find.text('체육관 찾기'), findsOneWidget);
-    expect(find.byTooltip('메뉴'), findsOneWidget);
+    expect(find.byTooltip('내 정보'), findsOneWidget);
     expect(server.calls, contains('GET /me/current'));
   });
 
@@ -71,7 +71,7 @@ void main() {
 
     // 가입·로그인 화면이 닫히고 로그인한 홈
     expect(find.text('체육관 찾기'), findsOneWidget);
-    expect(find.byTooltip('메뉴'), findsOneWidget);
+    expect(find.byTooltip('내 정보'), findsOneWidget);
     expect(find.text('처음이신가요? 회원가입'), findsNothing);
     expect(server.users['new@test.com'], containsPair('gender', 'MALE'));
     expect(server.users['new@test.com'], containsPair('grade', 'C'));
@@ -93,11 +93,10 @@ void main() {
 
     await login(tester, 'a@test.com', 'password123');
     expect(find.text('체육관 찾기'), findsOneWidget);
-    expect(find.byTooltip('메뉴'), findsOneWidget);
+    expect(find.byTooltip('내 정보'), findsOneWidget);
     expect(server.calls, contains('PUT /users/me/push-token'));
 
-    await tester.tap(find.byTooltip('메뉴'));
-    await tester.pumpAndSettle();
+    await openMyInfo(tester);
     await tester.tap(find.text('로그아웃'));
     await tester.pumpAndSettle();
     expect(isGuestHome(tester), isTrue);

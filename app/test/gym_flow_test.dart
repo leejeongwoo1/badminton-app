@@ -96,7 +96,7 @@ void main() {
     expect(server.calls.where((c) => c.endsWith('/check-ins')), isEmpty);
   });
 
-  testWidgets('주변에 체육관이 없으면 안내, 현재 위치로 체육관 등록(24시간) → 목록에 나타남', (tester) async {
+  testWidgets('주변에 체육관이 없으면 안내, 현재 위치로 등록 신청(24시간·대표번호) → 목록엔 없고 내 정보에 승인 대기', (tester) async {
     final server = FakeServer();
     await pumpApp(tester, savedTokens: loggedIn, server: server);
     expect(find.textContaining('5km 안에 등록된 체육관이 없어요'), findsOneWidget);
@@ -107,11 +107,12 @@ void main() {
 
     await fill(tester, '체육관 이름', '새체육관');
     await fill(tester, '주소', '테스트시 새로 1');
+    await fill(tester, '대표번호', '031-123-4567');
     await fill(tester, '코트 수', '5');
     await tester.tap(find.text('24시간 운영'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.widgetWithText(FilledButton, '등록하기'));
-    await tester.tap(find.widgetWithText(FilledButton, '등록하기'));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '등록 신청'));
+    await tester.tap(find.widgetWithText(FilledButton, '등록 신청'));
     await tester.pumpAndSettle();
 
     expect(server.lastBody('POST /gyms'), {
@@ -123,9 +124,15 @@ void main() {
       'openTime': '00:00',
       'closeTime': '00:00',
       'courtCount': 5,
+      'phone': '031-123-4567',
     });
     expect(find.text('체육관 찾기'), findsOneWidget);
+    expect(find.textContaining('등록 신청했어요'), findsOneWidget);
+    expect(find.text('새체육관'), findsNothing); // 승인 전에는 목록에 없음
+
+    await openMyInfo(tester);
     expect(find.text('새체육관'), findsOneWidget);
+    expect(find.text('승인 대기'), findsOneWidget);
   });
 
   testWidgets('체육관 등록: 입력이 잘못되면 서버로 보내지 않는다', (tester) async {
@@ -134,15 +141,17 @@ void main() {
     await tester.tap(find.text('체육관 등록'));
     await tester.pumpAndSettle();
 
+    await fill(tester, '대표번호', '12345');
     await fill(tester, '코트 수', '31');
     await fill(tester, '체크인 인정 반경', '5');
-    await tester.ensureVisible(find.widgetWithText(FilledButton, '등록하기'));
-    await tester.tap(find.widgetWithText(FilledButton, '등록하기'));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '등록 신청'));
+    await tester.tap(find.widgetWithText(FilledButton, '등록 신청'));
     await tester.pumpAndSettle();
 
     expect(find.text('이름을 입력해 주세요. (100자 이하)'), findsOneWidget);
     expect(find.text('코트는 1~30면으로 입력해 주세요.'), findsOneWidget);
     expect(find.text('반경은 10~1000m로 입력해 주세요.'), findsOneWidget);
+    expect(find.text('대표번호를 확인해 주세요. (예: 031-123-4567)'), findsOneWidget);
     expect(server.calls, isNot(contains('POST /gyms')));
   });
 

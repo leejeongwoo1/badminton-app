@@ -25,7 +25,7 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.USER_NOT_FOUND));
         return new MyInfoResponse(user.getId(), user.getNickname(), user.getGender(), user.getGrade(), user.getMmr(),
-                gamePlayerRepository.countConfirmedGames(userId));
+                gamePlayerRepository.countConfirmedGames(userId), user.getRole());
     }
 
     @Transactional

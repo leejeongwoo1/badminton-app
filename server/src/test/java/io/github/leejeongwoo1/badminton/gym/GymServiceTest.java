@@ -27,6 +27,7 @@ class GymServiceTest {
     @Autowired UserRepository userRepository;
     @Autowired CourtRepository courtRepository;
     @Autowired GymManagerRepository gymManagerRepository;
+    @Autowired GymRepository gymRepository;
 
     Long userId;
 
@@ -43,11 +44,11 @@ class GymServiceTest {
         return new GymCreateRequest(
                 "테스트체육관", "제주시",
                 new BigDecimal(latitude), new BigDecimal(longitude),
-                100, LocalTime.of(6, 0), LocalTime.of(22, 0), 6);
+                100, LocalTime.of(6, 0), LocalTime.of(22, 0), 6, "064-123-4567");
     }
 
     @Test
-    void 체육관을_등록하면_코트가_courtCount개_생기고_등록자가_관리자가_된다() {
+    void 체육관을_등록하면_승인_대기로_저장되고_코트가_courtCount개_생긴다_관리자는_승인될_때() {
         // 실행
         GymCreateResponse response = gymService.register(userId, requestAt("33.4500", "126.5700"));
 
@@ -56,9 +57,21 @@ class GymServiceTest {
                 .extracting(Court::getCourtNumber)
                 .containsExactly(1, 2, 3, 4, 5, 6);
 
-        // 검증 2: 등록한 사람이 관리자가 됐나
+        // 검증 2: 승인 대기, 대표번호 저장, 아직 관리자 아님
+        Gym gym = gymRepository.findById(response.gymId()).orElseThrow();
+        assertThat(gym.getStatus()).isEqualTo(GymApprovalStatus.PENDING);
+        assertThat(gym.getPhone()).isEqualTo("064-123-4567");
         assertThat(gymManagerRepository.existsById(new GymManagerId(userId, response.gymId())))
-                .isTrue();
+                .isFalse();
+    }
+
+    @Test
+    void 반려된_체육관_자리에는_다시_신청할_수_있다() {
+        GymCreateResponse first = gymService.register(userId, requestAt("33.4600", "126.5800"));
+        gymRepository.changeStatus(first.gymId(), GymApprovalStatus.PENDING, GymApprovalStatus.REJECTED);
+
+        GymCreateResponse again = gymService.register(userId, requestAt("33.4600", "126.5800"));
+        assertThat(again.gymId()).isNotEqualTo(first.gymId());
     }
 
     @Test

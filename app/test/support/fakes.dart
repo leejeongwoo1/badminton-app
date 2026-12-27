@@ -81,6 +81,17 @@ class FakeServer {
   /// 점수 제출·수정에 돌려줄 에러 (null이면 성공)
   Map<String, dynamic>? scoreError;
 
+  /// 내가 신청한 체육관 (GET /users/me/gyms, 최근 신청부터)
+  final myGyms = <Map<String, dynamic>>[];
+
+  /// 승인 대기 신청 (GET /admin/gyms). 운영자는 me['role'] = 'ADMIN'
+  final applications = <Map<String, dynamic>>[];
+
+  /// 승인·반려에 돌려줄 에러 (null이면 성공, 예: 이미 처리됨 409)
+  Map<String, dynamic>? reviewError;
+
+  bool get isAdmin => me['role'] == 'ADMIN';
+
   late final client = MockClient((req) async {
     requests.add(req);
     final path = req.url.path.replaceFirst('/api/v1', '');
@@ -140,9 +151,23 @@ class FakeServer {
           for (final g in found) {...g, if (query != null && req.url.queryParameters['lat'] == null) 'distanceM': null},
         ]);
       case ('POST', '/gyms'):
-        final id = gyms.length + 100;
-        gyms.add(gymJson(id, body!['name'] as String, distanceM: 0, courts: body['courtCount'] as int));
+        // 실제 서버처럼 승인 대기로 저장: 목록에는 안 나오고 내 신청에만
+        final id = gyms.length + myGyms.length + 100;
+        myGyms.insert(0, {
+          'gymId': id,
+          'name': body!['name'],
+          'address': body['address'],
+          'status': 'PENDING',
+          'createdAt': '2026-12-27T12:00:00Z',
+          'rejectReason': null,
+          'reviewedAt': null,
+        });
         return json(201, {'gymId': id, 'name': body['name'], 'courtCount': body['courtCount']});
+      case ('GET', '/users/me/gyms'):
+        return json(200, myGyms);
+      case ('GET', '/admin/gyms'):
+        if (!isAdmin) return json(403, {'code': 'NOT_ADMIN', 'message': '관리자만 할 수 있어요.'});
+        return json(200, applications.where((a) => a['status'] == 'PENDING').toList());
       case ('DELETE', '/check-ins/current'):
         checkedInGym = null;
         status = 'RESTING';
@@ -164,6 +189,15 @@ class FakeServer {
       if (checkInError != null) return json(403, checkInError);
       checkedInGym = gyms.firstWhere((g) => g['gymId'] == int.parse(checkIn.group(1)!));
       return json(201, {'checkInId': 1, 'gymId': checkedInGym!['gymId'], 'status': 'RESTING'});
+    }
+    final review = RegExp(r'^/admin/gyms/(\d+)/(approve|reject)$').firstMatch(path);
+    if (review != null && req.method == 'POST') {
+      if (!isAdmin) return json(403, {'code': 'NOT_ADMIN', 'message': '관리자만 할 수 있어요.'});
+      if (reviewError != null) return json(409, reviewError);
+      final app = applications.firstWhere((a) => a['gymId'] == int.parse(review.group(1)!));
+      final approved = review.group(2) == 'approve';
+      app['status'] = approved ? 'APPROVED' : 'REJECTED';
+      return json(200, {'gymId': app['gymId'], 'status': app['status'], 'reason': body?['reason']});
     }
     final gameMatch = RegExp(r'^/games/(\d+)(/.*)?$').firstMatch(path);
     if (gameMatch != null) {
@@ -250,6 +284,7 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
   LocationService? location,
   ModePreference? modes,
   ValueNotifier<String?>? lastMessage,
+  List<String>? dialed,
   bool settle = true,
 }) async {
   server ??= FakeServer();
@@ -269,6 +304,7 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
         lastMessage: lastMessage ?? ValueNotifier(null),
         modePreference: modes ?? MemoryModePreference(),
         pollInterval: null,
+        dial: (phone) async => dialed?.add(phone),
       ),
     ),
   );
@@ -301,7 +337,31 @@ Future<void> login(WidgetTester tester, String email, String password) async {
 bool isGuestHome(WidgetTester tester) =>
     find.text('체육관 찾기').evaluate().isNotEmpty &&
     find.widgetWithText(TextButton, '로그인').evaluate().isNotEmpty &&
-    find.byTooltip('메뉴').evaluate().isEmpty;
+    find.byTooltip('내 정보').evaluate().isEmpty;
+
+/// 앱바의 '내 정보' 화면을 연다 (로그아웃·회원 탈퇴·체육관 승인이 여기에)
+Future<void> openMyInfo(WidgetTester tester) async {
+  await tester.tap(find.byTooltip('내 정보'));
+  await tester.pumpAndSettle();
+}
+
+/// 승인 대기 신청 하나 (GET /admin/gyms 한 줄)
+Map<String, dynamic> applicationJson(int id, String name, {String? phone = '031-123-4567'}) => {
+  'gymId': id,
+  'name': name,
+  'address': '경기도 용인시 기흥구 신청로 1',
+  'latitude': 37.27,
+  'longitude': 127.11,
+  'phone': phone,
+  'openTime': '06:00',
+  'closeTime': '22:00',
+  'authRadiusM': 100,
+  'courtCount': 4,
+  'status': 'PENDING',
+  'createdAt': '2026-12-27T03:05:00Z',
+  'applicant': {'userId': 9, 'nickname': '신청자'},
+  'lastReview': null,
+};
 
 Future<void> fill(WidgetTester tester, String label, String text) =>
     tester.enterText(find.widgetWithText(TextFormField, label), text);

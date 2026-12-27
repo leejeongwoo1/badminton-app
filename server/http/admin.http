@@ -1,0 +1,21 @@
+### 체육관 승인 (ADMIN만, 아니면 403 NOT_ADMIN). 먼저 README의 "운영자(ADMIN) 지정"으로 내 계정을 ADMIN으로 → auth.http 로그인
+### 승인 대기 목록 (오래된 신청부터). status: PENDING(기본) / APPROVED / REJECTED
+GET http://localhost:8080/api/v1/admin/gyms?status=PENDING
+Authorization: Bearer {{accessToken}}
+
+### 승인 → 목록·체크인에 나오고 신청자가 관리자가 됨. 이미 처리됐으면 409 GYM_NOT_PENDING
+POST http://localhost:8080/api/v1/admin/gyms/1/approve
+Authorization: Bearer {{accessToken}}
+
+### 반려 (사유 필수, 신청자에게 그대로 보임)
+POST http://localhost:8080/api/v1/admin/gyms/1/reject
+Content-Type: application/json
+Authorization: Bearer {{accessToken}}
+
+{
+  "reason": "대표번호로 연락이 되지 않아요. 번호를 확인해 다시 신청해 주세요."
+}
+
+### 내가 신청한 체육관 (상태, 반려 사유)
+GET http://localhost:8080/api/v1/users/me/gyms
+Authorization: Bearer {{accessToken}}
