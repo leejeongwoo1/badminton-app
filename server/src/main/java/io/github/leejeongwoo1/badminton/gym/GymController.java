@@ -8,6 +8,7 @@ import io.github.leejeongwoo1.badminton.gym.dto.GymCreateResponse;
 import io.github.leejeongwoo1.badminton.gym.dto.GymDetailResponse;
 import io.github.leejeongwoo1.badminton.gym.dto.GymStatusResponse;
 import io.github.leejeongwoo1.badminton.gym.dto.GymSummaryResponse;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
@@ -28,18 +29,22 @@ public class GymController {
 
     private final GymService gymService;
     private final GymQueryService gymQueryService;
+    private final GymReadRateLimit gymReadRateLimit;
 
     /**
      * GET /api/v1/gyms : 체육관 목록
      * - lat, lng (+ radiusKm, 기본 5km): 주변 체육관, 가까운 순
      * - query: 이름 검색 (위치 없이도 가능, lat·lng를 같이 주면 거리도 채움)
+     * 체육관 조회 3개는 토큰 없이도 된다 (로그인 전 둘러보기, 토큰이 없으면 IP당 횟수 제한)
      */
     @GetMapping
     public ResponseEntity<List<GymSummaryResponse>> list(
+            HttpServletRequest http,
             @RequestParam(required = false) Double lat,
             @RequestParam(required = false) Double lng,
             @RequestParam(required = false) Double radiusKm,
             @RequestParam(required = false) String query) {
+        gymReadRateLimit.check(http);
         boolean hasLocation = lat != null && lng != null;
         if ((lat == null) != (lng == null) || (hasLocation && (Math.abs(lat) > 90 || Math.abs(lng) > 180))) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
@@ -68,13 +73,15 @@ public class GymController {
 
     /** GET /api/v1/gyms/{gymId} : 체육관 조회 */
     @GetMapping("/{gymId}")
-    public ResponseEntity<GymDetailResponse> getGym(@PathVariable Long gymId) {
+    public ResponseEntity<GymDetailResponse> getGym(HttpServletRequest http, @PathVariable Long gymId) {
+        gymReadRateLimit.check(http);
         return ResponseEntity.ok(gymService.getGym(gymId));
     }
 
     /** GET /api/v1/gyms/{gymId}/status : 체육관 현황 (체크인 인원, 대기 인원, 코트 상태) */
     @GetMapping("/{gymId}/status")
-    public ResponseEntity<GymStatusResponse> getStatus(@PathVariable Long gymId) {
+    public ResponseEntity<GymStatusResponse> getStatus(HttpServletRequest http, @PathVariable Long gymId) {
+        gymReadRateLimit.check(http);
         return ResponseEntity.ok(gymQueryService.getStatus(gymId));
     }
 }

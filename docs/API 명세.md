@@ -8,7 +8,7 @@
 | 항목 | 규칙 |
 |---|---|
 | Base URL | `/api/v1` |
-| 인증 | `Authorization: Bearer {accessToken}` (회원가입·로그인·토큰 재발급 제외 전부) |
+| 인증 | `Authorization: Bearer {accessToken}` (회원가입·로그인·토큰 재발급, 체육관 조회 3개 제외 전부) |
 | 형식 | JSON, 시각은 ISO-8601 (`2026-11-01T19:05:00+09:00`) |
 | 에러 응답 | `{ "code": "ALREADY_CHECKED_IN", "message": "이미 다른 체육관에 체크인되어 있어요." }` |
 
@@ -55,7 +55,7 @@
 - **refresh 토큰**: 무작위 문자열, 유효 **14일**. 서버 DB에 해시로 저장, **재발급할 때마다 새 것으로 교체(1회용)** → 재발급할 때마다 14일이 다시 시작됨
 - **한 계정 = 한 기기**: 새로 로그인하면 이전 기기의 refresh 토큰은 무효(이전 기기는 access 토큰이 만료되면 다시 로그인)
 - 토큰 없음/만료/위조, **탈퇴한 사용자의 토큰** → `401 UNAUTHORIZED`. 앱은 401을 받으면 `/auth/refresh`를 한 번 시도하고, 그것도 401이면 로그인 화면으로
-- 토큰 없이 부를 수 있는 API: `signup`, `login`, `refresh`
+- 토큰 없이 부를 수 있는 API: `signup`, `login`, `refresh`, 체육관 조회(`GET /gyms`, `GET /gyms/{gymId}`, `GET /gyms/{gymId}/status`, 로그인 전 둘러보기용)
 
 ### `POST /auth/login` 로그인 ✅ 구현됨
 
@@ -130,6 +130,8 @@
 ---
 
 ## 2. 체육관 조회
+
+> **토큰 없이도 된다** (로그인 전 둘러보기). 토큰 없이 부르면 IP당 1분에 120번까지(세 API 합산, 넘으면 `429 TOO_MANY_REQUESTS`), 토큰이 있으면 제한 없음. 체육관 등록(`POST /gyms`)·체크인은 토큰 필요.
 
 ### `GET /gyms?lat={lat}&lng={lng}&radiusKm=5` 주변 체육관 목록 ✅ 구현됨
 
@@ -424,6 +426,8 @@
 - 코트는 1번 ~ `courtCount`번까지 `AVAILABLE` 상태로 생성
 
 ### `GET /gyms/{gymId}` 체육관 조회 ✅ 구현됨
+
+- 토큰 없이도 된다 (위 2. 체육관 조회와 같은 횟수 제한)
 
 ```json
 // 200 response

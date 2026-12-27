@@ -85,6 +85,10 @@ class FakeServer {
     requests.add(req);
     final path = req.url.path.replaceFirst('/api/v1', '');
     final body = req.body.isEmpty ? null : jsonDecode(req.body) as Map<String, dynamic>;
+    // 실제 서버처럼: 토큰 없이 되는 건 가입·로그인·재발급과 체육관 조회(둘러보기)뿐
+    if (req.headers['Authorization'] == null && !isPublic(req.method, path)) {
+      return json(401, {'code': 'UNAUTHORIZED', 'message': '로그인이 필요해요.'});
+    }
     switch ((req.method, path)) {
       case ('POST', '/auth/signup'):
         if (users.containsKey(body!['email'])) {
@@ -213,6 +217,10 @@ class FakeServer {
     return json(404, {'code': 'NOT_FOUND', 'message': '없음'});
   });
 
+  static bool isPublic(String method, String path) =>
+      (method == 'POST' && const {'/auth/signup', '/auth/login', '/auth/refresh'}.contains(path)) ||
+      (method == 'GET' && RegExp(r'^/gyms(/\d+(/status)?)?$').hasMatch(path));
+
   List<String> get calls => [for (final r in requests) '${r.method} ${r.url.path.replaceFirst('/api/v1', '')}'];
 
   Map<String, dynamic> lastBody(String call) =>
@@ -274,6 +282,26 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
   }
   return (server, store);
 }
+
+/// 둘러보기 화면 앱바의 '로그인'으로 로그인 화면을 연다
+Future<void> openLogin(WidgetTester tester) async {
+  await tester.tap(find.widgetWithText(TextButton, '로그인'));
+  await tester.pumpAndSettle();
+}
+
+/// 로그인 화면에서 로그인
+Future<void> login(WidgetTester tester, String email, String password) async {
+  await fill(tester, '이메일', email);
+  await fill(tester, '비밀번호', password);
+  await tester.tap(find.widgetWithText(FilledButton, '로그인'));
+  await tester.pumpAndSettle();
+}
+
+/// 둘러보기 화면인가 (앱바에 로그인 버튼, 계정 메뉴 없음)
+bool isGuestHome(WidgetTester tester) =>
+    find.text('체육관 찾기').evaluate().isNotEmpty &&
+    find.widgetWithText(TextButton, '로그인').evaluate().isNotEmpty &&
+    find.byTooltip('메뉴').evaluate().isEmpty;
 
 Future<void> fill(WidgetTester tester, String label, String text) =>
     tester.enterText(find.widgetWithText(TextFormField, label), text);

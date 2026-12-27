@@ -145,4 +145,89 @@ void main() {
     expect(find.text('반경은 10~1000m로 입력해 주세요.'), findsOneWidget);
     expect(server.calls, isNot(contains('POST /gyms')));
   });
+
+  group('둘러보기 (로그인 전)', () {
+    FakeServer guestServer() => FakeServer()..gyms = [gymJson(1, '가까운체육관', distanceM: 300, checkedIn: 5)];
+
+    Future<void> openGymAndPressCheckIn(WidgetTester tester) async {
+      await tester.tap(find.text('가까운체육관'));
+      await tester.pumpAndSettle();
+      expect(find.text('7명'), findsOneWidget); // 현황도 로그인 없이
+      await tester.tap(find.widgetWithText(FilledButton, '체크인'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('목록·상세·현황은 토큰 없이 → 체크인을 누르면 로그인 → 로그인하면 그 체육관에 바로 체크인', (tester) async {
+      final server = guestServer();
+      server.users['a@test.com'] = {'email': 'a@test.com', 'password': 'password123'};
+      await pumpApp(tester, server: server);
+      expect(isGuestHome(tester), isTrue);
+      expect(find.text('가까운체육관'), findsOneWidget);
+
+      await openGymAndPressCheckIn(tester);
+      expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget); // 로그인 화면
+      expect(server.calls.where((c) => c.endsWith('/check-ins')), isEmpty);
+      // 여기까지는 토큰 없이 체육관 조회만
+      expect(server.requests.every((r) => r.headers['Authorization'] == null), isTrue);
+      expect(server.calls.every((c) => FakeServer.isPublic(c.split(' ')[0], c.split(' ')[1])), isTrue);
+
+      await login(tester, 'a@test.com', 'password123');
+
+      expect(server.lastBody('POST /gyms/1/check-ins'), {'latitude': here.latitude, 'longitude': here.longitude});
+      final checkIn = server.requests.lastWhere((r) => r.url.path.endsWith('/check-ins'));
+      expect(checkIn.headers['Authorization'], 'Bearer access');
+      expect(find.text('휴식 중'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, '가까운체육관'), findsOneWidget);
+    });
+
+    testWidgets('로그인 화면에서 회원가입해도 끝나면 보던 체육관 체크인으로 돌아온다', (tester) async {
+      final server = guestServer();
+      await pumpApp(tester, server: server);
+      await openGymAndPressCheckIn(tester);
+
+      await tester.tap(find.text('처음이신가요? 회원가입'));
+      await tester.pumpAndSettle();
+      await fill(tester, '이메일', 'new@test.com');
+      await fill(tester, '비밀번호', 'password123');
+      await fill(tester, '비밀번호 확인', 'password123');
+      await fill(tester, '닉네임', '정우');
+      await tester.tap(find.text('남성'));
+      await tester.tap(find.text('C'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(FilledButton, '가입하기'));
+      await tester.tap(find.widgetWithText(FilledButton, '가입하기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('가입하기')));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, containsAllInOrder(['POST /auth/signup', 'POST /auth/login', 'POST /gyms/1/check-ins']));
+      expect(find.text('휴식 중'), findsOneWidget);
+      expect(find.widgetWithText(AppBar, '가까운체육관'), findsOneWidget);
+    });
+
+    testWidgets('로그인 화면을 그냥 닫으면 체크인하지 않고 체육관 상세에 머문다', (tester) async {
+      final server = guestServer();
+      await pumpApp(tester, server: server);
+      await openGymAndPressCheckIn(tester);
+
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(AppBar, '가까운체육관'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '체크인'), findsOneWidget);
+      expect(server.calls.where((c) => c.endsWith('/check-ins')), isEmpty);
+    });
+
+    testWidgets('체육관 등록도 로그인부터 → 로그인하면 등록 화면으로', (tester) async {
+      final server = guestServer();
+      server.users['a@test.com'] = {'email': 'a@test.com', 'password': 'password123'};
+      await pumpApp(tester, server: server);
+
+      await tester.tap(find.text('체육관 등록'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
+
+      await login(tester, 'a@test.com', 'password123');
+      expect(find.textContaining('현재 위치로 등록돼요'), findsOneWidget);
+    });
+  });
 }

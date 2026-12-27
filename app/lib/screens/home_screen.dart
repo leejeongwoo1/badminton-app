@@ -9,7 +9,7 @@ import 'checked_in_screen.dart';
 import 'delete_account_screen.dart';
 import 'gym_list_screen.dart';
 
-/// 로그인 후 첫 화면. GET /me/current로 지금 상황을 보고 화면을 고른다.
+/// 로그인 후 첫 화면 (로그인 전에는 둘러보기 = [GymListScreen]이 맨 아래 화면). GET /me/current로 지금 상황을 보고 화면을 고른다.
 /// - 체크인 안 함 → 체육관 찾기
 /// - 체크인 중 → 체육관 화면 (매칭·게임·점수)
 ///
@@ -71,6 +71,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.services.lastMessage.addListener(_reload);
+    widget.services.refresh.addListener(_reload);
     _reload();
   }
 
@@ -91,6 +92,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _poll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     widget.services.lastMessage.removeListener(_reload);
+    widget.services.refresh.removeListener(_reload);
     super.dispose();
   }
 
@@ -121,7 +123,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       );
     }
     if (current.checkIn == null) {
-      return GymListScreen(services: widget.services, onCheckedIn: _reload);
+      return GymListScreen(services: widget.services);
     }
     return CheckedInScreen(services: widget.services, current: current, me: me, onChanged: _reload);
   }

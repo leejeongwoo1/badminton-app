@@ -19,7 +19,7 @@ FilledButton deleteButton(WidgetTester tester) =>
     tester.widget<FilledButton>(find.widgetWithText(FilledButton, '탈퇴하기'));
 
 void main() {
-  testWidgets('회원 탈퇴: 확인란을 체크해야 버튼이 켜지고, 비밀번호가 틀리면 안내 → 맞으면 로그인 화면으로', (tester) async {
+  testWidgets('회원 탈퇴: 확인란을 체크해야 버튼이 켜지고, 비밀번호가 틀리면 안내 → 맞으면 둘러보기 화면으로', (tester) async {
     final (server, store) = await pumpApp(tester, savedTokens: loggedIn);
     await openDeleteScreen(tester);
 
@@ -43,9 +43,9 @@ void main() {
     final request = server.requests.lastWhere((r) => r.method == 'DELETE' && r.url.path.endsWith('/users/me'));
     expect(jsonDecode(request.body), {'password': 'password123'});
     expect(await store.read(), isNull);
-    // 탈퇴 화면은 닫히고 로그인 화면에 안내
+    // 탈퇴 화면은 닫히고 둘러보기 화면에 안내
     expect(find.text('회원 탈퇴'), findsNothing);
-    expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
+    expect(isGuestHome(tester), isTrue);
     expect(find.text('탈퇴했어요. 그동안 이용해 주셔서 감사합니다.'), findsOneWidget);
   });
 
