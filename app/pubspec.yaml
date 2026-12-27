@@ -52,6 +52,7 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  flutter_launcher_icons: ^0.14.4
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec
@@ -94,3 +95,16 @@ flutter:
   #
   # For details regarding fonts from package dependencies,
   # see https://flutter.dev/to/font-from-package
+
+# 앱 아이콘 (#46, C안: 노란 배경 #FFD400 + 검은 번개 #14161B)
+# 원본을 바꾸면 `dart run flutter_launcher_icons`로 다시 생성한다.
+# - image_path: 전체 아이콘(예전 안드로이드·스토어용), 1024x1024
+# - adaptive_icon_foreground: 원본에서 노란 배경만 지운 투명 PNG (생성기가 16% 안쪽으로 줄여서 원형으로 잘려도 번개가 안 잘림)
+# - iOS: 아직 iOS 프로젝트(app/ios)가 없어서 끔. 만들면 ios: true, remove_alpha_ios: true
+flutter_launcher_icons:
+  android: true
+  ios: false
+  image_path: assets/icon/app_icon.png
+  adaptive_icon_background: "#FFD400"
+  adaptive_icon_foreground: assets/icon/app_icon_foreground.png
+  adaptive_icon_monochrome: assets/icon/app_icon_foreground.png

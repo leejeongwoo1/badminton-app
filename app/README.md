@@ -59,3 +59,10 @@ debug 빌드만 암호화 없는 HTTP를 허용한다(`android/app/src/debug/And
 1. [네이버 클라우드 플랫폼](https://console.ncloud.com) → Services → Application Services → **Maps** → Application 등록
 2. API는 **Dynamic Map**, Android 패키지 이름은 `com.badmintonmatch.app`
 3. 발급된 **Client ID**를 `--dart-define=NAVER_MAP_CLIENT_ID=...`로 넘긴다 (커밋하지 않음). 없으면 지도 없이 목록만 보인다.
+
+## 앱 아이콘·브랜드
+
+- 원본: `assets/icon/app_icon.png`(1024x1024, 노란 배경 #FFD400 + 검은 번개 #14161B), 적응형 아이콘 전경: `assets/icon/app_icon_foreground.png`(배경만 지운 투명 PNG)
+- 원본을 바꾸면 `dart run flutter_launcher_icons`로 안드로이드 아이콘을 다시 만든다 (설정: `pubspec.yaml`의 `flutter_launcher_icons`)
+- iOS 아이콘은 iOS 프로젝트(`ios/`)를 만든 뒤 설정에서 `ios: true`로 켜고 다시 생성
+- 브랜드 색 상수: `lib/theme/brand_colors.dart`
