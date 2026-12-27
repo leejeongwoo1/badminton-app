@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
 import '../app_services.dart';
+import '../auth/auth_controller.dart';
+import '../auth/login_gate.dart';
 import '../gym/gym_api.dart';
 import '../gym/gym_map.dart';
 import '../location/location_service.dart';
@@ -9,14 +11,14 @@ import 'gym_detail_screen.dart';
 import 'gym_register_screen.dart';
 import 'home_screen.dart';
 
-/// 체육관 찾기 (체크인 전 화면)
+/// 체육관 찾기 (체크인 전 화면, 로그인 전에는 둘러보기 화면)
+/// - 로그인 없이도 목록·지도·상세·현황을 볼 수 있다. 체크인·체육관 등록을 누르면 로그인부터
 /// - 위치 권한이 있으면 주변 5km 체육관을 가까운 순으로 (+ 지도)
 /// - 권한이 없으면 안내 + 이름 검색 (체크인은 위치가 있어야 가능)
 class GymListScreen extends StatefulWidget {
-  const GymListScreen({super.key, required this.services, required this.onCheckedIn});
+  const GymListScreen({super.key, required this.services});
 
   final AppServices services;
-  final VoidCallback onCheckedIn;
 
   @override
   State<GymListScreen> createState() => _GymListScreenState();
@@ -40,11 +42,13 @@ class _GymListScreenState extends State<GymListScreen> {
   @override
   void initState() {
     super.initState();
+    widget.services.refresh.addListener(_reload);
     _locateAndLoad();
   }
 
   @override
   void dispose() {
+    widget.services.refresh.removeListener(_reload);
     _searchController.dispose();
     super.dispose();
   }
@@ -91,24 +95,30 @@ class _GymListScreenState extends State<GymListScreen> {
     }
   }
 
-  Future<void> _open(GymSummary gym) async {
-    final checkedIn = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(
-        builder: (_) => GymDetailScreen(services: widget.services, gym: gym),
-      ),
+  /// 지금 보던 목록(주변 또는 검색)을 다시 읽는다
+  Future<void> _reload() => _searching ? _search(_searchController.text) : _locateAndLoad();
+
+  /// 체크인하면 상세 화면이 [RefreshSignal]로 알리고, 홈이 체크인 화면으로 바꾼다
+  void _open(GymSummary gym) {
+    Navigator.of(context).push<bool>(
+      MaterialPageRoute(builder: (_) => GymDetailScreen(services: widget.services, gym: gym)),
     );
-    if (checkedIn == true) widget.onCheckedIn();
   }
 
+  /// 로그인 전이면 로그인부터. 로그인하면 이 화면은 홈의 새 목록으로 바뀌므로 navigator·messenger를 미리 잡아 둔다
   Future<void> _register() async {
-    final registered = await Navigator.of(context)
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    if (!await ensureLoggedIn(navigator, widget.services.auth)) return;
+    final registered = await navigator
         .push<bool>(MaterialPageRoute(builder: (_) => GymRegisterScreen(services: widget.services)));
-    if (registered == true && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('체육관을 등록했어요. 이제 체크인할 수 있어요.')));
+    if (registered != true) return;
+    messenger.showSnackBar(const SnackBar(content: Text('체육관을 등록했어요. 이제 체크인할 수 있어요.')));
+    if (mounted) {
       _searchController.clear();
       _searching = false;
-      await _locateAndLoad();
     }
+    widget.services.refresh.fire();
   }
 
   @override
@@ -117,7 +127,15 @@ class _GymListScreenState extends State<GymListScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('체육관 찾기'),
-        actions: [AccountMenu(services: widget.services)],
+        actions: [
+          if (widget.services.auth.status == AuthStatus.loggedIn)
+            AccountMenu(services: widget.services)
+          else
+            TextButton(
+              onPressed: () => ensureLoggedIn(Navigator.of(context), widget.services.auth),
+              child: const Text('로그인'),
+            ),
+        ],
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _register,
@@ -125,7 +143,7 @@ class _GymListScreenState extends State<GymListScreen> {
         label: const Text('체육관 등록'),
       ),
       body: RefreshIndicator(
-        onRefresh: () => _searching ? _search(_searchController.text) : _locateAndLoad(),
+        onRefresh: _reload,
         child: ListView(
           padding: const EdgeInsets.only(bottom: 96),
           children: [

@@ -7,19 +7,26 @@ import 'package:material_ui/material_ui.dart';
 import 'support/fakes.dart';
 
 void main() {
-  testWidgets('토큰이 없으면 로그인 화면, 저장된 토큰이 있으면 바로 홈', (tester) async {
-    await pumpApp(tester);
-    expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
+  testWidgets('토큰이 없으면 로그인 화면 없이 둘러보기(체육관 찾기), 저장된 토큰이 있으면 바로 홈', (tester) async {
+    final (guest, _) = await pumpApp(tester);
+    expect(isGuestHome(tester), isTrue);
+    expect(find.widgetWithText(FilledButton, '로그인'), findsNothing); // 로그인 화면이 아님
+    expect(guest.calls, isNot(contains('GET /me/current')));
+    expect(guest.requests.every((r) => r.headers['Authorization'] == null), isTrue);
 
-    await pumpApp(
+    final (server, _) = await pumpApp(
       tester,
       savedTokens: const Tokens(accessToken: 'a', refreshToken: 'r'),
     );
     expect(find.text('체육관 찾기'), findsOneWidget);
+    expect(find.byTooltip('메뉴'), findsOneWidget);
+    expect(server.calls, contains('GET /me/current'));
   });
 
   testWidgets('회원가입: 입력이 잘못되면 안내하고 서버로 보내지 않는다', (tester) async {
     final (server, _) = await pumpApp(tester);
+    await openLogin(tester);
+    server.requests.clear();
     await tester.tap(find.text('처음이신가요? 회원가입'));
     await tester.pumpAndSettle();
 
@@ -42,6 +49,7 @@ void main() {
 
   testWidgets('회원가입 → 급수 확인 → 자동 로그인 → 홈, FID를 서버에 등록', (tester) async {
     final (server, store) = await pumpApp(tester);
+    await openLogin(tester);
     await tester.tap(find.text('처음이신가요? 회원가입'));
     await tester.pumpAndSettle();
 
@@ -61,7 +69,10 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('가입하기')));
     await tester.pumpAndSettle();
 
+    // 가입·로그인 화면이 닫히고 로그인한 홈
     expect(find.text('체육관 찾기'), findsOneWidget);
+    expect(find.byTooltip('메뉴'), findsOneWidget);
+    expect(find.text('처음이신가요? 회원가입'), findsNothing);
     expect(server.users['new@test.com'], containsPair('gender', 'MALE'));
     expect(server.users['new@test.com'], containsPair('grade', 'C'));
     expect(server.calls, containsAllInOrder(['POST /auth/signup', 'POST /auth/login']));
@@ -72,27 +83,24 @@ void main() {
     expect(await store.read(), isNotNull);
   });
 
-  testWidgets('로그인 실패 메시지를 보여 주고, 성공하면 홈 → 로그아웃하면 로그인 화면', (tester) async {
+  testWidgets('로그인 실패 메시지를 보여 주고, 성공하면 홈 → 로그아웃하면 둘러보기', (tester) async {
     final (server, store) = await pumpApp(tester);
     server.users['a@test.com'] = {'email': 'a@test.com', 'password': 'password123'};
 
-    await fill(tester, '이메일', 'a@test.com');
-    await fill(tester, '비밀번호', 'wrong-password');
-    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
-    await tester.pumpAndSettle();
+    await openLogin(tester);
+    await login(tester, 'a@test.com', 'wrong-password');
     expect(find.text('이메일 또는 비밀번호가 맞지 않아요.'), findsOneWidget);
 
-    await fill(tester, '비밀번호', 'password123');
-    await tester.tap(find.widgetWithText(FilledButton, '로그인'));
-    await tester.pumpAndSettle();
+    await login(tester, 'a@test.com', 'password123');
     expect(find.text('체육관 찾기'), findsOneWidget);
+    expect(find.byTooltip('메뉴'), findsOneWidget);
     expect(server.calls, contains('PUT /users/me/push-token'));
 
     await tester.tap(find.byTooltip('메뉴'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('로그아웃'));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
+    expect(isGuestHome(tester), isTrue);
     expect(server.calls, contains('POST /auth/logout'));
     expect(await store.read(), isNull);
   });

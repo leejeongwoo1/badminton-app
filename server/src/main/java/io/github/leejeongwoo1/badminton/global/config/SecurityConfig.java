@@ -28,7 +28,8 @@ import org.springframework.security.web.SecurityFilterChain;
 /**
  * 인증 설정.
  * - 세션·쿠키를 쓰지 않는다(STATELESS). 매 요청의 Authorization: Bearer {accessToken}만 본다
- * - 회원가입·로그인·토큰 재발급만 토큰 없이 허용, 나머지는 전부 로그인 필요
+ * - 회원가입·로그인·토큰 재발급, 체육관 조회(목록·상세·현황, 둘러보기 모드)만 토큰 없이 허용, 나머지는 전부 로그인 필요
+ *   (토큰 없는 체육관 조회는 GymReadRateLimit으로 IP당 횟수 제한)
  * - access 토큰은 서버 비밀 키로 서명한 JWT(HS256)
  */
 @Configuration
@@ -46,6 +47,9 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/signup", "/api/v1/auth/login", "/api/v1/auth/refresh").permitAll()
+                        // 로그인 전 둘러보기: 체육관 조회만 (등록·체크인은 POST라 여기 해당 안 됨)
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/v1/gyms", "/api/v1/gyms/{gymId}", "/api/v1/gyms/{gymId}/status").permitAll()
                         .requestMatchers("/error").permitAll()
                         .requestMatchers("/account/delete").permitAll()   // 웹 계정 삭제 페이지 (이메일+비밀번호, 스토어 요건)
                         .requestMatchers(HttpMethod.GET, "/actuator/health").permitAll()   // 배포 헬스 체크 (Fly.io)

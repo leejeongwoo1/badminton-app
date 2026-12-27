@@ -33,6 +33,7 @@ void main() {
 
   testWidgets('로그인 화면 위쪽에 밝은 배경용 워드마크', (tester) async {
     await pumpApp(tester);
+    await openLogin(tester);
     expect(find.byType(Wordmark), findsOneWidget);
     expect(assetOf(tester), Wordmark.lightAsset);
     expect(find.bySemanticsLabel('번개민턴'), findsOneWidget);

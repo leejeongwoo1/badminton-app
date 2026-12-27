@@ -262,6 +262,6 @@ void main() {
 
     expect(server.calls, contains('POST /auth/logout'));
     expect(await store.read(), isNull);
-    expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
+    expect(isGuestHome(tester), isTrue);
   });
 }

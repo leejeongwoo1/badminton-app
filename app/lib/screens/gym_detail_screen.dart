@@ -2,11 +2,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
 import '../app_services.dart';
+import '../auth/login_gate.dart';
 import '../gym/gym_api.dart';
 import '../gym/gym_status_view.dart';
 import '../location/location_service.dart';
 
 /// 체육관 정보 + 현황 + 체크인. 체크인에 성공하면 true를 돌려주며 닫힌다.
+/// 로그인 없이도 볼 수 있고, 체크인을 누르면 로그인(→ 회원가입)부터 한 뒤 이어서 체크인한다.
 class GymDetailScreen extends StatefulWidget {
   const GymDetailScreen({super.key, required this.services, required this.gym});
 
@@ -22,6 +24,11 @@ class _GymDetailScreenState extends State<GymDetailScreen> {
   bool _checkingIn = false;
   String? _error;
   bool _showSettings = false;
+
+  Future<void> _onCheckInPressed() async {
+    if (!await ensureLoggedIn(Navigator.of(context), widget.services.auth)) return;
+    if (mounted) await _checkIn();
+  }
 
   Future<void> _checkIn() async {
     setState(() {
@@ -47,6 +54,7 @@ class _GymDetailScreenState extends State<GymDetailScreen> {
           return;
         case LocationOk(:final position):
           await widget.services.gyms.checkIn(widget.gym.id, position);
+          widget.services.refresh.fire();
           if (mounted) Navigator.of(context).pop(true);
       }
     } on ApiException catch (e) {
@@ -108,7 +116,7 @@ class _GymDetailScreenState extends State<GymDetailScreen> {
               if (_showSettings)
                 OutlinedButton(onPressed: widget.services.location.openSettings, child: const Text('설정 열기')),
               FilledButton(
-                onPressed: _checkingIn ? null : _checkIn,
+                onPressed: _checkingIn ? null : _onCheckInPressed,
                 child: _checkingIn
                     ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Text('체크인'),

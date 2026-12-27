@@ -46,7 +46,7 @@ import java.util.Base64;
 import java.nio.charset.StandardCharsets;
 
 /**
- * 보안 점검: 토큰 없이·위조 토큰으로는 아무것도 못 하고, 게임은 참가자만 조회·조작할 수 있다.
+ * 보안 점검: 토큰 없이·위조 토큰으로는 체육관 조회(둘러보기) 말고는 아무것도 못 하고, 게임은 참가자만 조회·조작할 수 있다.
  * (그 외 API는 경로에 남의 ID를 받지 않고 토큰의 사용자 = 본인 것만 다룬다)
  */
 @SpringBootTest
@@ -65,6 +65,30 @@ class AuthorizationApiTest {
     @Autowired QueueEntryRepository queueEntryRepository;
     @Autowired GamePlayerRepository gamePlayerRepository;
 
+    /** 토큰 없이 되는 API: 로그인 전 둘러보기용 체육관 조회만 (나머지는 아래 protectedApis) */
+    @Test
+    void 체육관_조회는_토큰_없이_된다() throws Exception {
+        Long gymId = fixture.gym(2);
+        mockMvc.perform(get("/api/v1/gyms").param("lat", "37.5").param("lng", "127.0")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/gyms").param("query", "체육관")).andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/gyms/{id}", gymId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.gymId").value(gymId));
+        mockMvc.perform(get("/api/v1/gyms/{id}/status", gymId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courts.length()").value(2));
+    }
+
+    @Test
+    void 체육관_등록과_체크인은_토큰_없이_안_된다() throws Exception {
+        Long gymId = fixture.gym(1);
+        mockMvc.perform(post("/api/v1/gyms").contentType(MediaType.APPLICATION_JSON).content("{}"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post("/api/v1/gyms/{id}/check-ins", gymId).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"latitude\":37.5,\"longitude\":127.0}"))
+                .andExpect(status().isUnauthorized());
+    }
+
     /** 토큰이 필요한 모든 API */
     static Stream<Arguments> protectedApis() {
         return Stream.of(
@@ -73,10 +97,7 @@ class AuthorizationApiTest {
                 Arguments.of("DELETE /users/me", delete("/api/v1/users/me").contentType(MediaType.APPLICATION_JSON).content("{\"password\":\"x\"}")),
                 Arguments.of("PUT /users/me/push-token", put("/api/v1/users/me/push-token").contentType(MediaType.APPLICATION_JSON).content("{\"token\":\"t\"}")),
                 Arguments.of("GET /me/current", get("/api/v1/me/current")),
-                Arguments.of("GET /gyms", get("/api/v1/gyms").param("lat", "37.5").param("lng", "127.0")),
                 Arguments.of("POST /gyms", post("/api/v1/gyms").contentType(MediaType.APPLICATION_JSON).content("{}")),
-                Arguments.of("GET /gyms/{id}", get("/api/v1/gyms/1")),
-                Arguments.of("GET /gyms/{id}/status", get("/api/v1/gyms/1/status")),
                 Arguments.of("POST /gyms/{id}/check-ins", post("/api/v1/gyms/1/check-ins").contentType(MediaType.APPLICATION_JSON).content("{}")),
                 Arguments.of("GET /check-ins/current", get("/api/v1/check-ins/current")),
                 Arguments.of("DELETE /check-ins/current", delete("/api/v1/check-ins/current")),

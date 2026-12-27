@@ -5,6 +5,7 @@ import '../auth/auth_controller.dart';
 import '../theme/wordmark.dart';
 import 'signup_screen.dart';
 
+/// 로그인 화면. 둘러보기 중 로그인이 필요할 때 [ensureLoggedIn]이 띄우고, 로그인(또는 가입)하면 true를 돌려주며 닫힌다.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key, required this.auth});
 
@@ -22,12 +23,6 @@ class _LoginScreenState extends State<LoginScreen> {
   String? _error;
 
   @override
-  void initState() {
-    super.initState();
-    _error = widget.auth.sessionMessage; // 예: 로그인 만료 안내
-  }
-
-  @override
   void dispose() {
     _email.dispose();
     _password.dispose();
@@ -42,6 +37,7 @@ class _LoginScreenState extends State<LoginScreen> {
     });
     try {
       await widget.auth.login(email: _email.text.trim(), password: _password.text);
+      if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -49,9 +45,17 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  /// 가입하면 바로 로그인되므로 이 화면도 함께 닫는다
+  Future<void> _openSignup() async {
+    final signedUp = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => SignupScreen(auth: widget.auth)));
+    if (signedUp == true && mounted) Navigator.of(context).pop(true);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: AppBar(),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -62,7 +66,7 @@ class _LoginScreenState extends State<LoginScreen> {
               spacing: 16,
               children: [
                 const Padding(
-                  padding: EdgeInsets.only(top: 24, bottom: 8),
+                  padding: EdgeInsets.only(bottom: 8),
                   child: Center(child: Wordmark()),
                 ),
                 TextFormField(
@@ -89,11 +93,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       : const Text('로그인'),
                 ),
                 TextButton(
-                  onPressed: _submitting
-                      ? null
-                      : () =>
-                            Navigator.of(context)
-                                .push(MaterialPageRoute(builder: (_) => SignupScreen(auth: widget.auth))),
+                  onPressed: _submitting ? null : _openSignup,
                   child: const Text('처음이신가요? 회원가입'),
                 ),
               ],

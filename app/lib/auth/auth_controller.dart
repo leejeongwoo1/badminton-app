@@ -31,7 +31,7 @@ enum Grade {
   final int initialMmr;
 }
 
-/// 로그인 상태. 화면은 [status]를 보고 로그인 화면/홈 화면을 고른다.
+/// 로그인 상태. 화면은 [status]를 보고 둘러보기(체육관 찾기)/홈 화면을 고른다.
 class AuthController extends ChangeNotifier {
   AuthController({required this._api, required this._tokenStore}) {
     _api.onSessionExpired = (message) {
@@ -45,7 +45,7 @@ class AuthController extends ChangeNotifier {
 
   AuthStatus status = AuthStatus.loading;
 
-  /// 로그인 화면에 한 번 보여 줄 안내 (예: 로그인 만료)
+  /// 로그인이 풀릴 때 한 번 보여 줄 안내 (예: 로그인 만료, 탈퇴). 앱이 스낵바로 보여 주고 지운다
   String? sessionMessage;
 
   /// 저장된 토큰이 있으면 로그인 상태로 시작. 토큰이 실제로 유효한지는 첫 API 호출에서 확인된다

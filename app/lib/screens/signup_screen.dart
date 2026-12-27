@@ -67,8 +67,8 @@ class _SignupScreenState extends State<SignupScreen> {
         gender: _gender!,
         grade: grade,
       );
-      // 가입과 동시에 로그인됨 → 로그인 화면 위에 쌓인 이 화면을 닫으면 홈이 보인다
-      if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+      // 가입과 동시에 로그인됨 → true로 닫으면 로그인 화면도 닫히고 하려던 일(체크인 등)로 돌아간다
+      if (mounted) Navigator.of(context).pop(true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

@@ -15,7 +15,7 @@ import 'match/mode_preference.dart';
 import 'push/push_service.dart';
 import 'push/push_token_sync.dart';
 import 'screens/home_screen.dart';
-import 'screens/login_screen.dart';
+import 'screens/gym_list_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/wordmark.dart';
 
@@ -83,10 +83,16 @@ class _BadmintonAppState extends State<BadmintonApp> {
     super.dispose();
   }
 
-  /// 로그아웃·로그인 만료·회원 탈퇴: 위에 쌓인 화면(체육관 상세 등)을 모두 닫고 로그인 화면만 남긴다
+  /// 로그아웃·로그인 만료·회원 탈퇴: 위에 쌓인 화면(체육관 상세 등)을 모두 닫고 둘러보기 화면만 남긴다.
+  /// 만료·탈퇴 안내가 있으면 스낵바로 한 번 보여 준다.
   void _onAuthChanged() {
-    if (services.auth.status == AuthStatus.loggedOut) {
-      _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    final auth = services.auth;
+    if (auth.status != AuthStatus.loggedOut) return;
+    _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+    final message = auth.sessionMessage;
+    if (message != null) {
+      auth.sessionMessage = null;
+      _messengerKey.currentState?.showSnackBar(SnackBar(content: Text(message)));
     }
   }
 
@@ -97,12 +103,12 @@ class _BadmintonAppState extends State<BadmintonApp> {
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
       theme: AppTheme.light(),
-      // 로그인 상태가 바뀌면 첫 화면을 바꾼다 (로그인 ↔ 홈)
+      // 로그인 상태가 바뀌면 첫 화면을 바꾼다 (둘러보기 ↔ 홈). 로그인 화면은 체크인 등을 누를 때 위에 띄운다
       home: ListenableBuilder(
         listenable: services.auth,
         builder: (context, _) => switch (services.auth.status) {
           AuthStatus.loading => const SplashScreen(),
-          AuthStatus.loggedOut => LoginScreen(key: const ValueKey('login'), auth: services.auth),
+          AuthStatus.loggedOut => GymListScreen(key: const ValueKey('guest'), services: services),
           AuthStatus.loggedIn => HomeScreen(services: services),
         },
       ),

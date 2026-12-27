@@ -7,6 +7,12 @@ import 'location/location_service.dart';
 import 'match/match_api.dart';
 import 'match/mode_preference.dart';
 
+/// "내 쪽에서 서버 상태를 바꿨다"(체크인·체육관 등록)는 신호. 홈과 체육관 목록이 듣고 다시 읽는다.
+/// 둘러보기 중 로그인하면 그 화면들이 새로 만들어져서 콜백 대신 이 신호로 알린다.
+class RefreshSignal extends ChangeNotifier {
+  void fire() => notifyListeners();
+}
+
 /// 화면들이 함께 쓰는 객체 묶음. 테스트에서는 가짜로 바꿔 끼운다.
 class AppServices {
   AppServices({
@@ -18,13 +24,15 @@ class AppServices {
     required this.modePreference,
     this.pollInterval = const Duration(seconds: 10),
   }) : gyms = GymApi(api),
-       match = MatchApi(api);
+       match = MatchApi(api),
+       refresh = RefreshSignal();
 
   final ApiClient api;
   final AuthController auth;
   final GymApi gyms;
   final MatchApi match;
   final ModePreference modePreference;
+  final RefreshSignal refresh;
 
   /// 매칭·게임이 진행 중일 때 화면이 켜져 있으면 이 간격으로 상태를 다시 읽는다 (푸시가 늦거나 안 와도 화면이 바뀌도록).
   /// null이면 끈다 (테스트).
