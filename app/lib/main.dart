@@ -16,6 +16,7 @@ import 'push/push_service.dart';
 import 'push/push_token_sync.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'theme/wordmark.dart';
 
 final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
@@ -99,7 +100,7 @@ class _BadmintonAppState extends State<BadmintonApp> {
       home: ListenableBuilder(
         listenable: services.auth,
         builder: (context, _) => switch (services.auth.status) {
-          AuthStatus.loading => const Scaffold(body: Center(child: CircularProgressIndicator())),
+          AuthStatus.loading => const SplashScreen(),
           AuthStatus.loggedOut => LoginScreen(key: const ValueKey('login'), auth: services.auth),
           AuthStatus.loggedIn => HomeScreen(services: services),
         },

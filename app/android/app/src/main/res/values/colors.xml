@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="ic_launcher_background">#FFD400</color>
+    <!-- 시작 화면 배경 = 브랜드 dark (#46). Flutter 스플래시(SplashScreen)와 같은 색 -->
+    <color name="launch_background">#14161B</color>
 </resources>

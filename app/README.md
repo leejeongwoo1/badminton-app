@@ -66,3 +66,5 @@ debug 빌드만 암호화 없는 HTTP를 허용한다(`android/app/src/debug/And
 - 원본을 바꾸면 `dart run flutter_launcher_icons`로 안드로이드 아이콘을 다시 만든다 (설정: `pubspec.yaml`의 `flutter_launcher_icons`)
 - iOS 아이콘은 iOS 프로젝트(`ios/`)를 만든 뒤 설정에서 `ios: true`로 켜고 다시 생성
 - 브랜드 색 상수: `lib/theme/brand_colors.dart`
+- 워드마크 로고(D안): `assets/logo/wordmark_light.png`(밝은 배경용, 검은 글자) / `wordmark_dark.png`(어두운 배경용, 흰 글자) → `Wordmark` 위젯(`lib/theme/wordmark.dart`). 로그인 화면 위쪽(밝은)과 스플래시(어두운)에 사용
+- 시작 화면: 안드로이드 기본 시작 화면 배경도 브랜드 dark(`res/values/colors.xml`의 `launch_background`, Android 12+는 `values-v31`)
