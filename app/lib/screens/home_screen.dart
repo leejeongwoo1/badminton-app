@@ -104,7 +104,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // 다시 시도해도 안 되는 경우(저장된 로그인의 계정이 없어짐 등)를 위해 로그아웃도 둔다
       return Scaffold(
         appBar: AppBar(
-          title: const Text('배드민턴 매칭'),
+          title: const Text('번개민턴'),
           actions: [AccountMenu(services: widget.services)],
         ),
         body: Center(
