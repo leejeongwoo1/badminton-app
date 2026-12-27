@@ -16,6 +16,7 @@ import 'push/push_service.dart';
 import 'push/push_token_sync.dart';
 import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
+import 'theme/app_theme.dart';
 import 'theme/wordmark.dart';
 
 final _messengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -95,7 +96,7 @@ class _BadmintonAppState extends State<BadmintonApp> {
       title: '번개민턴',
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
-      theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.green)),
+      theme: AppTheme.light(),
       // 로그인 상태가 바뀌면 첫 화면을 바꾼다 (로그인 ↔ 홈)
       home: ListenableBuilder(
         listenable: services.auth,
