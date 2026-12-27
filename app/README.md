@@ -1,4 +1,4 @@
-# 배드민턴 매칭 앱 (Flutter)
+# 번개민턴 앱 (Flutter)
 
 Android 전용 (iOS는 보류). 패키지 이름은 임시로 `com.badmintonmatch.app` — Play 스토어 출시 전에 확정한다.
 

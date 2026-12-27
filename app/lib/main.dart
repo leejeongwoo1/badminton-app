@@ -91,7 +91,7 @@ class _BadmintonAppState extends State<BadmintonApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: '배드민턴 매칭',
+      title: '번개민턴',
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
       theme: ThemeData(colorScheme: .fromSeed(seedColor: Colors.green)),

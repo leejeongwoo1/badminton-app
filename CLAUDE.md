@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-배드민턴 현장 매칭 앱. 체육관에 체크인한 사람들끼리 실력(MMR)과 게임 모드에 맞춰 4명을 자동 매칭하고 빈 코트까지 배정한다. "롤처럼 원할 때 바로 매칭해서 치는 문화"가 목표.
+**번개민턴** — 배드민턴 현장 매칭 앱. 체육관에 체크인한 사람들끼리 실력(MMR)과 게임 모드에 맞춰 4명을 자동 매칭하고 빈 코트까지 배정한다. "롤처럼 원할 때 바로 매칭해서 치는 문화"가 목표.
 처음엔 포트폴리오용이었지만 **지금 목표는 실제 상용화**다.
 
 ## 작업자(정우)에 대해
@@ -16,7 +16,7 @@
 | 서버 | Spring Boot **4.1** + Java 21, Gradle (`server/`) |
 | DB | PostgreSQL 17 (로컬은 `server/compose.yaml`, `docker compose up -d`) |
 | 마이그레이션 | Flyway (`server/src/main/resources/db/migration`) |
-| 앱 | Flutter 3.50, **Android만** (iOS 보류) (`app/`). 임시 패키지 `com.badmintonmatch.app`(출시 전 확정). Firebase 설정 파일은 커밋 안 함 → `app/README.md` |
+| 앱 | Flutter 3.50, **Android만** (iOS 보류) (`app/`). 표시 이름 **번개민턴**(`AndroidManifest.xml`의 `android:label`, `MaterialApp.title`). 임시 패키지 `com.badmintonmatch.app`(출시 빌드 #38에서 확정, 그 전엔 바꾸지 않음). Firebase 설정 파일은 커밋 안 함 → `app/README.md` |
 | 배포 | **Fly.io**(서버, 도쿄, `badminton-match-api.fly.dev`) + **Supabase**(PostgreSQL 무료, 도쿄). `main` 머지 → CI 통과 → 자동 배포. **상용화 전이라 개발할 때만 켠다**(`server/fly.sh on`/`off`, 꺼져 있으면 배포돼도 꺼진 채). 운영 설정·비밀 값·명령은 `docs/배포.md` |
 | 푸시 | Firebase Cloud Messaging (`firebase-admin`), 기기 식별은 **설치 ID(FID)** (`setFid`). 키(`FCM_CREDENTIALS_FILE`)가 없으면 로그만 남김 |
 
