@@ -413,7 +413,7 @@
 ```json
 // request
 { "name": "OO체육관", "address": "경기도 용인시 기흥구",
-  "latitude": 37.2410, "longitude": 127.0800, "authRadiusM": 100,
+  "latitude": 37.2410, "longitude": 127.0800,
   "openTime": "06:00", "closeTime": "22:00", "courtCount": 6,
   "phone": "031-123-4567" }
 // 201 response
@@ -422,11 +422,14 @@
 
 | 검사 | 실패 시 |
 |---|---|
-| 이름·주소 필수, 위도 -90~90, 경도 -180~180, 반경 10~1000m, 코트 1~30개 | `400 INVALID_REQUEST` |
-| 대표번호 필수: `02-123-4567`, `031-1234-5678`, `010-1234-5678`, `1588-1234` 꼴 (하이픈 생략 가능) | `400 INVALID_REQUEST` |
+| 이름·주소 필수, 위도 -90~90, 경도 -180~180, 코트 1~30개 | `400 INVALID_REQUEST` |
+| 대표번호 필수: `02-123-4567`, `02-1234-5678`, `031-123-4567`, `010-1234-5678`, `1588-1234` 꼴 (하이픈은 있어도 없어도 됨, 지역번호 두 자리는 `02`만) | `400 INVALID_REQUEST` |
 | 등록하는 사용자가 존재하는가 | `404 USER_NOT_FOUND` |
 | 위도·경도 ±0.0005도(약 50m) 안에 **승인됐거나 승인 대기 중인** 체육관이 있는가 (반려된 건 제외) | `409 DUPLICATE_GYM` |
 
+- 위치는 신청자가 앱 지도에서 핀으로 정한 좌표 (체육관에 있지 않아도 됨)
+- **대표번호는 항상 하이픈이 들어간 모양으로 저장** (`0311234567` → `031-123-4567`, `PhoneNumber.normalize`, 기존 값은 V9). 앱은 숫자만 입력받고 하이픈을 자동으로 넣는다
+- **체크인 인정 반경은 모든 체육관 500m 고정** (`authRadiusM`은 요청에서 받지 않음, 보내도 무시. 조회 응답에는 그대로 나옴)
 - **승인 대기(`PENDING`)로 저장**. ADMIN이 승인하면 목록·체크인에 나오고, 그때 신청자를 `gym_managers`에 관리자로 저장
 - ADMIN 모두에게 `GYM_APPLIED` 푸시
 - 코트는 1번 ~ `courtCount`번까지 `AVAILABLE` 상태로 생성 (승인 전에도 만들어 둠)
@@ -448,7 +451,7 @@
 ```json
 // 200 response
 { "gymId": 1, "name": "OO체육관", "address": "경기도 용인시 기흥구",
-  "latitude": 37.2410, "longitude": 127.0800, "authRadiusM": 100,
+  "latitude": 37.2410, "longitude": 127.0800, "authRadiusM": 500,
   "openTime": "06:00:00", "closeTime": "22:00:00",
   "courts": [ { "courtNumber": 1, "status": "AVAILABLE" }, … ] }
 ```
@@ -463,7 +466,7 @@
 
 ```json
 [{ "gymId": 5, "name": "OO체육관", "address": "…", "latitude": 37.2410, "longitude": 127.0800,
-   "phone": "031-123-4567", "openTime": "06:00", "closeTime": "22:00", "authRadiusM": 100,
+   "phone": "031-123-4567", "openTime": "06:00", "closeTime": "22:00", "authRadiusM": 500,
    "courtCount": 6, "status": "PENDING", "createdAt": "2026-12-27T03:05:00Z",
    "applicant": { "userId": 9, "nickname": "신청자" },
    "lastReview": null }]

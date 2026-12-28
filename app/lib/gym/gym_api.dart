@@ -67,7 +67,6 @@ class GymRegistration {
     required this.name,
     required this.address,
     required this.position,
-    required this.authRadiusM,
     required this.openTime,
     required this.closeTime,
     required this.courtCount,
@@ -77,7 +76,6 @@ class GymRegistration {
   final String name;
   final String address;
   final LatLng position;
-  final int authRadiusM;
 
   /// "HH:mm"
   final String openTime;
@@ -153,7 +151,6 @@ class GymApi {
       'address': r.address,
       'latitude': _round(r.position.latitude),
       'longitude': _round(r.position.longitude),
-      'authRadiusM': r.authRadiusM,
       'openTime': r.openTime,
       'closeTime': r.closeTime,
       'courtCount': r.courtCount,

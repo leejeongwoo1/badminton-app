@@ -44,7 +44,7 @@ class GymServiceTest {
         return new GymCreateRequest(
                 "테스트체육관", "제주시",
                 new BigDecimal(latitude), new BigDecimal(longitude),
-                100, LocalTime.of(6, 0), LocalTime.of(22, 0), 6, "064-123-4567");
+                LocalTime.of(6, 0), LocalTime.of(22, 0), 6, "064-123-4567");
     }
 
     @Test
@@ -57,12 +57,24 @@ class GymServiceTest {
                 .extracting(Court::getCourtNumber)
                 .containsExactly(1, 2, 3, 4, 5, 6);
 
-        // 검증 2: 승인 대기, 대표번호 저장, 아직 관리자 아님
+        // 검증 2: 승인 대기, 대표번호 저장, 반경 500m 고정, 아직 관리자 아님
         Gym gym = gymRepository.findById(response.gymId()).orElseThrow();
         assertThat(gym.getStatus()).isEqualTo(GymApprovalStatus.PENDING);
         assertThat(gym.getPhone()).isEqualTo("064-123-4567");
+        assertThat(gym.getAuthRadiusM()).isEqualTo(500); // 반경은 신청자가 정하지 않고 고정
         assertThat(gymManagerRepository.existsById(new GymManagerId(userId, response.gymId())))
                 .isFalse();
+    }
+
+    @Test
+    void 대표번호는_하이픈_없이_보내도_하이픈을_넣어_저장한다() {
+        GymCreateRequest request = new GymCreateRequest(
+                "번호체육관", "제주시", new BigDecimal("33.4700"), new BigDecimal("126.5900"),
+                LocalTime.of(6, 0), LocalTime.of(22, 0), 2, "0641234567");
+
+        GymCreateResponse response = gymService.register(userId, request);
+
+        assertThat(gymRepository.findById(response.gymId()).orElseThrow().getPhone()).isEqualTo("064-123-4567");
     }
 
     @Test

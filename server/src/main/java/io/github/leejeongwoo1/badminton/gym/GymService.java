@@ -26,6 +26,9 @@ public class GymService {
     /** 중복 확인 범위: 위도·경도 ±0.0005도 (약 50m) */
     private static final BigDecimal DUPLICATE_RANGE = new BigDecimal("0.0005");
 
+    /** 체크인 인정 반경(미터). 모든 체육관 같음 (신청자가 정하지 않는다, V8) */
+    public static final int AUTH_RADIUS_M = 500;
+
     private final GymRepository gymRepository;
     private final CourtRepository courtRepository;
     private final UserRepository userRepository;
@@ -56,8 +59,8 @@ public class GymService {
         Gym gym = gymRepository.save(Gym.apply(
                 request.name(), request.address(),
                 request.latitude(), request.longitude(),
-                request.authRadiusM(), request.openTime(), request.closeTime(),
-                request.phone().trim(), userId
+                AUTH_RADIUS_M, request.openTime(), request.closeTime(),
+                PhoneNumber.normalize(request.phone()), userId
         ));
 
         // 4. 코트를 1번부터 courtCount번까지 만든다 (관리자 등록은 승인될 때)
