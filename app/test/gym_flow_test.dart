@@ -24,12 +24,17 @@ void main() {
     expect(find.text('7명'), findsOneWidget); // 체크인 인원
     expect(find.text('12분째 게임 중'), findsOneWidget);
     expect(find.text('비어 있음'), findsOneWidget);
+    expect(find.text('vs'), findsNothing); // 체크인 전에는 누가 치는지 안 보임
 
     await tester.tap(find.widgetWithText(FilledButton, '체크인'));
     await tester.pumpAndSettle();
     expect(server.lastBody('POST /gyms/1/check-ins'), {'latitude': here.latitude, 'longitude': here.longitude});
     expect(find.text('휴식 중'), findsOneWidget);
     expect(find.widgetWithText(AppBar, '가까운체육관'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('vs'), 200);
+    for (final name in ['코트A1', '코트A2', '코트B1', '코트B2']) {
+      expect(find.text(name), findsOneWidget); // 체크인하면 코트별 참가자
+    }
 
     await tester.tap(find.widgetWithText(OutlinedButton, '체크아웃'));
     await tester.pumpAndSettle();

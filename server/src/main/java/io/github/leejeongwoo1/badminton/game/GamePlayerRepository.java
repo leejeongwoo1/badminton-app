@@ -11,6 +11,8 @@ public interface GamePlayerRepository extends JpaRepository<GamePlayer, GamePlay
 
     List<GamePlayer> findByGameId(Long gameId);
 
+    List<GamePlayer> findByGameIdIn(Collection<Long> gameIds);
+
     boolean existsByGameIdAndUserId(Long gameId, Long userId);
 
     /** 결과가 확정된 게임 수 (GET /users/me의 gamesPlayed) */

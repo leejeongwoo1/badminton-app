@@ -15,6 +15,10 @@ import io.github.leejeongwoo1.badminton.checkin.CheckIn;
 import io.github.leejeongwoo1.badminton.checkin.CheckInRepository;
 import io.github.leejeongwoo1.badminton.game.Game;
 import io.github.leejeongwoo1.badminton.game.GameMode;
+import io.github.leejeongwoo1.badminton.game.GamePlayer;
+import io.github.leejeongwoo1.badminton.game.GamePlayerRepository;
+import io.github.leejeongwoo1.badminton.game.Team;
+import io.github.leejeongwoo1.badminton.user.UserRepository;
 import io.github.leejeongwoo1.badminton.game.GameRepository;
 import io.github.leejeongwoo1.badminton.matching.MatchingTestFixture;
 import io.github.leejeongwoo1.badminton.queue.QueueEntry;
@@ -53,6 +57,8 @@ class GymQueryApiTest {
     @Autowired CheckInRepository checkInRepository;
     @Autowired GameRepository gameRepository;
     @Autowired QueueEntryRepository queueEntryRepository;
+    @Autowired GamePlayerRepository gamePlayerRepository;
+    @Autowired UserRepository userRepository;
 
     String token;
     Long ownerId;
@@ -178,6 +184,67 @@ class GymQueryApiTest {
                 .andExpect(jsonPath("$.courts[1].courtNumber").value(2))
                 .andExpect(jsonPath("$.courts[1].status").value("IN_USE"))
                 .andExpect(jsonPath("$.courts[1].startedAt").isNotEmpty());
+    }
+
+    /** 1번 코트에서 게임 중인 체육관. 참가자 4명(A팀 앞 2명, B팀 뒤 2명)의 사용자 번호를 돌려준다 */
+    Long[] gymWithGameOnCourt1(Gym gym) {
+        Instant now = Instant.now();
+        Court court1 = courtRepository.findByGymIdOrderByCourtNumber(gym.getId()).get(0);
+        Game game = gameRepository.save(Game.create(gym.getId(), GameMode.ANY, now));
+        gameRepository.start(game.getId(), court1.getId(), now);
+        courtRepository.occupy(court1.getId());
+        Long[] players = new Long[4];
+        for (int i = 0; i < 4; i++) {
+            players[i] = fixture.user(Gender.MALE, Grade.C);
+            checkInRepository.save(CheckIn.create(players[i], gym.getId(), now));
+            gamePlayerRepository.save(GamePlayer.create(game.getId(), players[i], i < 2 ? Team.A : Team.B));
+        }
+        return players;
+    }
+
+    String nickname(Long userId) {
+        return userRepository.findById(userId).orElseThrow().getDisplayNickname();
+    }
+
+    @Test
+    void 이_체육관에_체크인한_사람에게는_코트별_게임_중인_사람_닉네임이_보인다() throws Exception {
+        Gym gym = gymNorthOf(0, "참가자체육관" + nameTag, 2, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        Long[] players = gymWithGameOnCourt1(gym);
+        checkInRepository.save(CheckIn.create(ownerId, gym.getId(), Instant.now()));   // 보는 사람도 체크인
+
+        mockMvc.perform(authed(get("/api/v1/gyms/{id}/status", gym.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courts[0].teamA.length()").value(2))
+                .andExpect(jsonPath("$.courts[0].teamA[0].nickname").value(nickname(Math.min(players[0], players[1]))))
+                .andExpect(jsonPath("$.courts[0].teamB.length()").value(2))
+                .andExpect(jsonPath("$.courts[0].teamB[1].userId").value(Math.max(players[2], players[3])))
+                .andExpect(jsonPath("$.courts[1].status").value("AVAILABLE"))
+                .andExpect(jsonPath("$.courts[1].teamA").isEmpty());
+    }
+
+    @Test
+    void 체크인_안_했거나_다른_체육관이거나_토큰이_없으면_참가자는_안_보인다() throws Exception {
+        Gym gym = gymNorthOf(0, "비공개체육관" + nameTag, 1, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        gymWithGameOnCourt1(gym);
+
+        // 로그인했지만 체크인 안 함
+        mockMvc.perform(authed(get("/api/v1/gyms/{id}/status", gym.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courts[0].status").value("IN_USE"))
+                .andExpect(jsonPath("$.courts[0].startedAt").isNotEmpty())
+                .andExpect(jsonPath("$.courts[0].teamA").isEmpty())
+                .andExpect(jsonPath("$.courts[0].teamB").isEmpty());
+
+        // 다른 체육관에 체크인
+        Gym other = gymNorthOf(3000, "옆체육관" + nameTag, 1, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        checkInRepository.save(CheckIn.create(ownerId, other.getId(), Instant.now()));
+        mockMvc.perform(authed(get("/api/v1/gyms/{id}/status", gym.getId())))
+                .andExpect(jsonPath("$.courts[0].teamA").isEmpty());
+
+        // 토큰 없음 (둘러보기)
+        mockMvc.perform(get("/api/v1/gyms/{id}/status", gym.getId()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.courts[0].teamA").isEmpty());
     }
 
     @Test

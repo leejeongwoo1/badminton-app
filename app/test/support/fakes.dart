@@ -233,8 +233,14 @@ class FakeServer {
     }
     final gymStatus = RegExp(r'^/gyms/(\d+)/status$').firstMatch(path);
     if (gymStatus != null) {
+      final statusGymId = int.parse(gymStatus.group(1)!);
+      // 서버처럼: 이 체육관에 체크인했을 때만 코트별 참가자
+      final here = checkedInGym?['gymId'] == statusGymId;
+      List<Map<String, dynamic>> team(List<String> names) => [
+        for (final (i, n) in names.indexed) {'userId': 100 + i, 'nickname': n},
+      ];
       return json(200, {
-        'gymId': int.parse(gymStatus.group(1)!),
+        'gymId': statusGymId,
         'checkedInCount': 7,
         'waitingCount': 3,
         'waitingGames': 1,
@@ -243,8 +249,16 @@ class FakeServer {
             'courtNumber': 1,
             'status': 'IN_USE',
             'startedAt': DateTime.now().toUtc().subtract(const Duration(minutes: 12)).toIso8601String(),
+            'teamA': here ? team(['코트A1', '코트A2']) : null,
+            'teamB': here ? team(['코트B1', '코트B2']) : null,
           },
-          {'courtNumber': 2, 'status': 'AVAILABLE', 'startedAt': null},
+          {
+            'courtNumber': 2,
+            'status': 'AVAILABLE',
+            'startedAt': null,
+            'teamA': here ? [] : null,
+            'teamB': here ? [] : null,
+          },
         ],
       });
     }
@@ -318,6 +332,7 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
         lastMessage: lastMessage ?? ValueNotifier(null),
         modePreference: modes ?? MemoryModePreference(),
         pollInterval: null,
+        clockTick: null,
         dial: (phone) async => dialed?.add(phone),
         pickLocation: (mapPicker ?? FakeMapPicker()).call,
       ),

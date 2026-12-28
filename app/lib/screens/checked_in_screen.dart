@@ -192,11 +192,8 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
             child: GameDetailLoader(
               gameId: lastGame.gameId,
               load: _match.game,
-              builder: (context, detail) => GameResultCard(
-                detail: detail,
-                myUserId: _myId,
-                onScore: () => _openScore(detail, detail),
-              ),
+              builder: (context, detail) =>
+                  GameResultCard(detail: detail, myUserId: _myId, onScore: () => _openScore(detail, detail)),
             ),
           );
 
@@ -232,11 +229,21 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
       case 'QUEUED':
         return [
           headline('매칭 상대를 찾는 중'),
-          if (queue != null)
-            Text(
-              '${elapsedLabel(queue.enqueuedAt, now)} 대기 · ${queue.modes.map((m) => m.label).join(', ')}',
-              style: theme.textTheme.bodyMedium,
+          if (queue != null) ...[
+            const SizedBox(height: 8),
+            Center(
+              child: StopwatchText(
+                since: queue.enqueuedAt,
+                tick: widget.services.clockTick,
+                style: theme.textTheme.displaySmall?.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
+              ),
             ),
+            Text(
+              '대기 시간 · ${queue.modes.map((m) => m.label).join(', ')}',
+              style: theme.textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+          ],
           const SizedBox(height: 12),
           const LinearProgressIndicator(),
           const SizedBox(height: 12),
@@ -293,11 +300,8 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
             GameDetailLoader(
               gameId: gameId,
               load: _match.game,
-              builder: (context, detail) => GameResultCard(
-                detail: detail,
-                myUserId: _myId,
-                onScore: () => _openScore(detail, detail),
-              ),
+              builder: (context, detail) =>
+                  GameResultCard(detail: detail, myUserId: _myId, onScore: () => _openScore(detail, detail)),
             ),
         ];
       default:

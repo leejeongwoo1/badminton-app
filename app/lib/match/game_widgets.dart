@@ -1,8 +1,51 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
 import 'game_dialogs.dart';
 import 'match_api.dart';
+
+/// 경과 시간 "02:37" (1시간 넘으면 "1:02:37")
+String stopwatchLabel(Duration d) {
+  if (d.isNegative) d = Duration.zero;
+  String two(int n) => n.toString().padLeft(2, '0');
+  final m = two(d.inMinutes % 60), s = two(d.inSeconds % 60);
+  return d.inHours > 0 ? '${d.inHours}:$m:$s' : '$m:$s';
+}
+
+/// [since]부터 흐른 시간을 [tick]마다 다시 그린다 (롤 매칭 타이머처럼). tick이 null이면 처음 값만 (테스트)
+class StopwatchText extends StatefulWidget {
+  const StopwatchText({super.key, required this.since, required this.tick, this.style});
+
+  final DateTime since;
+  final Duration? tick;
+  final TextStyle? style;
+
+  @override
+  State<StopwatchText> createState() => _StopwatchTextState();
+}
+
+class _StopwatchTextState extends State<StopwatchText> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    final tick = widget.tick;
+    if (tick != null) _timer = Timer.periodic(tick, (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Text(stopwatchLabel(DateTime.now().difference(widget.since)), style: widget.style);
+}
 
 /// "N분째" (1분 미만이면 "방금")
 String elapsedLabel(DateTime since, DateTime now) {
@@ -147,9 +190,10 @@ class GameResultCard extends StatelessWidget {
         mine == null ? '이미 낸 사람만 고칠 수 있어요.' : '마감 전에 모두 같은 점수로 맞추면 확정돼요.',
         mine == null ? null : '내 점수 수정',
       ),
-      _ => mine == null
-          ? ('점수를 입력해 주세요$deadlineText', '먼저 낸 점수와 같으면 그대로 확정돼요.', '점수 입력')
-          : ('다른 참가자 확인 중$deadlineText', '마감되면 낸 점수가 모두 같을 때 확정돼요.', '내 점수 수정'),
+      _ =>
+        mine == null
+            ? ('점수를 입력해 주세요$deadlineText', '먼저 낸 점수와 같으면 그대로 확정돼요.', '점수 입력')
+            : ('다른 참가자 확인 중$deadlineText', '마감되면 낸 점수가 모두 같을 때 확정돼요.', '내 점수 수정'),
     };
 
     return Card.outlined(
