@@ -112,7 +112,8 @@ void main() {
 
     await fill(tester, '체육관 이름', '새체육관');
     await fill(tester, '주소', '테스트시 새로 1');
-    await fill(tester, '대표번호', '031-123-4567');
+    await fill(tester, '대표번호', '0311234567'); // 숫자만 치면 -는 자동
+    expect(find.text('031-123-4567'), findsOneWidget);
     await fill(tester, '코트 수', '5');
     await tester.ensureVisible(find.text('24시간 운영'));
     await tester.tap(find.text('24시간 운영'));

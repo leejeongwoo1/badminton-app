@@ -6,12 +6,11 @@ import '../app_services.dart';
 import '../gym/gym_api.dart';
 import '../gym/gym_map.dart';
 import '../gym/location_picker.dart';
+import '../gym/phone_number.dart';
 import '../location/location_service.dart';
 
 /// 체육관 등록: 지도에서 체육관 위치를 골라 신청한다 (체육관에 가지 않아도 됨). 운영자가 승인하면 신청한 사람이 관리자가 된다.
 /// 등록에 성공하면 true를 돌려주며 닫힌다.
-/// 대표번호: 02-123-4567, 031-1234-5678, 010-1234-5678, 1588-1234 (하이픈 생략 가능). 서버와 같은 규칙
-final phonePattern = RegExp(r'^(0\d{1,2}-?\d{3,4}-?\d{4}|1\d{3}-?\d{4})$');
 
 class GymRegisterScreen extends StatefulWidget {
   const GymRegisterScreen({super.key, required this.services});
@@ -159,12 +158,13 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
                   controller: _phone,
                   decoration: const InputDecoration(
                     labelText: '대표번호',
-                    helperText: '운영자가 이 번호로 체육관을 확인해요. 예: 031-123-4567',
+                    helperText: '운영자가 이 번호로 체육관을 확인해요. 숫자만 입력하면 -는 자동으로 들어가요.',
+                    helperMaxLines: 2,
                   ),
-                  keyboardType: TextInputType.phone,
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9-]'))],
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [PhoneInputFormatter()],
                   textInputAction: TextInputAction.next,
-                  validator: (v) => phonePattern.hasMatch(v?.trim() ?? '') ? null : '대표번호를 확인해 주세요. (예: 031-123-4567)',
+                  validator: (v) => isValidPhone(v ?? '') ? null : '대표번호를 확인해 주세요. (예: 031-123-4567)',
                 ),
                 TextFormField(
                   controller: _courtCount,

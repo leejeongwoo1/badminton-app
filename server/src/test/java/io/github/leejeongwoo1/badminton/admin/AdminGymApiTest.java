@@ -268,7 +268,7 @@ class AdminGymApiTest {
 
     @Test
     void 대표번호는_필수이고_형식을_검사한다() throws Exception {
-        for (String phone : new String[] {"", "abc", "12345", "010-1234-56789"}) {
+        for (String phone : new String[] {"", "abc", "12345", "010-1234-56789", "03-123-4567"}) {
             mockMvc.perform(as(applicant, post("/api/v1/gyms")).contentType(MediaType.APPLICATION_JSON)
                             .content("""
                                     {"name":"번호테스트","address":"주소","latitude":%s,"longitude":%s,"authRadiusM":100,

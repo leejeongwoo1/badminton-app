@@ -67,6 +67,17 @@ class GymServiceTest {
     }
 
     @Test
+    void 대표번호는_하이픈_없이_보내도_하이픈을_넣어_저장한다() {
+        GymCreateRequest request = new GymCreateRequest(
+                "번호체육관", "제주시", new BigDecimal("33.4700"), new BigDecimal("126.5900"),
+                LocalTime.of(6, 0), LocalTime.of(22, 0), 2, "0641234567");
+
+        GymCreateResponse response = gymService.register(userId, request);
+
+        assertThat(gymRepository.findById(response.gymId()).orElseThrow().getPhone()).isEqualTo("064-123-4567");
+    }
+
+    @Test
     void 반려된_체육관_자리에는_다시_신청할_수_있다() {
         GymCreateResponse first = gymService.register(userId, requestAt("33.4600", "126.5800"));
         gymRepository.changeStatus(first.gymId(), GymApprovalStatus.PENDING, GymApprovalStatus.REJECTED);

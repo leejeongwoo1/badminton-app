@@ -60,7 +60,7 @@ public class GymService {
                 request.name(), request.address(),
                 request.latitude(), request.longitude(),
                 AUTH_RADIUS_M, request.openTime(), request.closeTime(),
-                request.phone().trim(), userId
+                PhoneNumber.normalize(request.phone()), userId
         ));
 
         // 4. 코트를 1번부터 courtCount번까지 만든다 (관리자 등록은 승인될 때)
