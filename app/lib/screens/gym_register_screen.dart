@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../api/api_client.dart';
 import '../app_services.dart';
 import '../gym/gym_api.dart';
+import '../gym/gym_map.dart';
+import '../gym/location_picker.dart';
 import '../location/location_service.dart';
 
-/// 체육관 등록: 체육관 안에서 현재 위치를 좌표로 등록한다. 등록한 사람이 관리자가 된다.
+/// 체육관 등록: 지도에서 체육관 위치를 골라 신청한다 (체육관에 가지 않아도 됨). 운영자가 승인하면 신청한 사람이 관리자가 된다.
 /// 등록에 성공하면 true를 돌려주며 닫힌다.
 /// 대표번호: 02-123-4567, 031-1234-5678, 010-1234-5678, 1588-1234 (하이픈 생략 가능). 서버와 같은 규칙
 final phonePattern = RegExp(r'^(0\d{1,2}-?\d{3,4}-?\d{4}|1\d{3}-?\d{4})$');
@@ -31,8 +33,12 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
   TimeOfDay _open = const TimeOfDay(hour: 6, minute: 0);
   TimeOfDay _close = const TimeOfDay(hour: 22, minute: 0);
 
-  LocationResult? _location;
+  /// 지도를 시작할 곳으로 쓰는 내 현재 위치 (모르면 null)
+  LatLng? _me;
   bool _locating = true;
+
+  /// 지도에서 고른 체육관 위치 (아직 안 골랐으면 null)
+  LatLng? _position;
   bool _submitting = false;
   String? _error;
 
@@ -52,13 +58,23 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
     super.dispose();
   }
 
+  /// 현재 위치는 지도를 시작할 곳으로만 쓴다. 못 가져와도 등록할 수 있다.
   Future<void> _locate() async {
-    setState(() => _locating = true);
     final location = await widget.services.location.current();
     if (mounted) {
       setState(() {
-        _location = location;
+        if (location is LocationOk) _me = location.position;
         _locating = false;
+      });
+    }
+  }
+
+  Future<void> _pickPosition() async {
+    final picked = await widget.services.pickLocation(context, initial: _position ?? _me ?? defaultMapCenter, me: _me);
+    if (picked != null && mounted) {
+      setState(() {
+        _position = picked;
+        _error = null;
       });
     }
   }
@@ -72,9 +88,9 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
-    final location = _location;
-    if (location is! LocationOk || !location.precise) {
-      setState(() => _error = '정확한 현재 위치가 있어야 등록할 수 있어요.');
+    final position = _position;
+    if (position == null) {
+      setState(() => _error = '지도에서 체육관 위치를 정해 주세요.');
       return;
     }
     setState(() {
@@ -86,7 +102,7 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
         GymRegistration(
           name: _name.text.trim(),
           address: _address.text.trim(),
-          position: location.position,
+          position: position,
           authRadiusM: int.parse(_radius.text),
           // 서버 규칙: 여는 시각 == 닫는 시각이면 24시간 운영
           openTime: _allDay ? '00:00' : _hhmm(_open),
@@ -123,7 +139,7 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
               crossAxisAlignment: .stretch,
               spacing: 16,
               children: [
-                _LocationCard(location: _location, locating: _locating, onRetry: _locate, services: widget.services),
+                _PositionCard(position: _position, locating: _locating, onPick: _pickPosition),
                 TextFormField(
                   controller: _name,
                   decoration: const InputDecoration(labelText: '체육관 이름'),
@@ -204,7 +220,7 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
                 ),
                 if (_error != null) Text(_error!, style: TextStyle(color: theme.colorScheme.error)),
                 FilledButton(
-                  onPressed: _submitting || _locating ? null : _submit,
+                  onPressed: _submitting ? null : _submit,
                   child: _submitting
                       ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Text('등록 신청'),
@@ -218,47 +234,37 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
   }
 }
 
-class _LocationCard extends StatelessWidget {
-  const _LocationCard({required this.location, required this.locating, required this.onRetry, required this.services});
+class _PositionCard extends StatelessWidget {
+  const _PositionCard({required this.position, required this.locating, required this.onPick});
 
-  final LocationResult? location;
+  final LatLng? position;
   final bool locating;
-  final VoidCallback onRetry;
-  final AppServices services;
+  final VoidCallback onPick;
 
   @override
   Widget build(BuildContext context) {
-    final (String text, Widget? action) = switch (location) {
-      _ when locating => ('현재 위치를 확인하는 중…', null),
-      LocationOk(precise: false) => (
-        '대략적인 위치만 허용돼 있어요. 설정에서 \'정확한 위치\'를 켜 주세요.',
-        TextButton(onPressed: services.location.openSettings, child: const Text('설정 열기')),
-      ),
-      LocationOk(:final position) => (
-        '현재 위치로 등록돼요\n${position.latitude.toStringAsFixed(5)}, ${position.longitude.toStringAsFixed(5)}',
-        TextButton(onPressed: onRetry, child: const Text('다시 확인')),
-      ),
-      LocationFailed(problem: LocationProblem.deniedForever) && final LocationFailed f => (
-        f.message,
-        TextButton(onPressed: services.location.openSettings, child: const Text('설정 열기')),
-      ),
-      final LocationFailed f => (f.message, TextButton(onPressed: onRetry, child: const Text('다시 시도'))),
-      null => ('', null),
-    };
+    final position = this.position;
+    final pick = locating
+        ? const OutlinedButton(onPressed: null, child: Text('현재 위치 확인 중…'))
+        : OutlinedButton.icon(
+            onPressed: onPick,
+            icon: const Icon(Icons.place_outlined),
+            label: Text(position == null ? '지도에서 위치 정하기' : '위치 다시 정하기'),
+          );
     return Card(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: .stretch,
+          spacing: 12,
           children: [
-            Row(
-              spacing: 8,
-              children: [
-                const Icon(Icons.my_location),
-                Expanded(child: Text(text)),
-              ],
-            ),
-            if (action != null) Align(alignment: Alignment.centerRight, child: action),
+            if (position == null)
+              const Text('체육관 위치를 지도에서 정해 주세요. 체육관에 가지 않아도 돼요.')
+            else ...[
+              const Text('체육관 위치'),
+              GymLocationMap(key: ObjectKey(position), name: '체육관', position: position, height: 160),
+            ],
+            pick,
           ],
         ),
       ),

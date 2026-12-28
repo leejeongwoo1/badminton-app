@@ -5,6 +5,7 @@ import 'admin/admin_api.dart';
 import 'api/api_client.dart';
 import 'auth/auth_controller.dart';
 import 'gym/gym_api.dart';
+import 'gym/location_picker.dart';
 import 'location/location_service.dart';
 import 'match/match_api.dart';
 import 'match/mode_preference.dart';
@@ -33,7 +34,9 @@ class AppServices {
     required this.modePreference,
     this.pollInterval = const Duration(seconds: 10),
     PhoneDialer? dial,
+    LocationPicker? pickLocation,
   }) : dial = dial ?? launchDialer,
+       pickLocation = pickLocation ?? pickLocationOnMap,
        admin = AdminApi(api),
        gyms = GymApi(api),
        match = MatchApi(api),
@@ -46,6 +49,9 @@ class AppServices {
 
   /// 전화 앱을 연다 (관리자 화면의 대표번호). 테스트에서는 가짜로
   final PhoneDialer dial;
+
+  /// 지도에서 위치를 고르게 한다 (체육관 등록). 테스트에서는 가짜로
+  final LocationPicker pickLocation;
   final MatchApi match;
   final ModePreference modePreference;
   final RefreshSignal refresh;

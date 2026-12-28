@@ -1,4 +1,5 @@
 import 'package:badminton_app/auth/token_store.dart';
+import 'package:badminton_app/gym/location_picker.dart';
 import 'package:badminton_app/location/location_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -96,19 +97,24 @@ void main() {
     expect(server.calls.where((c) => c.endsWith('/check-ins')), isEmpty);
   });
 
-  testWidgets('주변에 체육관이 없으면 안내, 현재 위치로 등록 신청(24시간·대표번호) → 목록엔 없고 내 정보에 승인 대기', (tester) async {
+  testWidgets('주변에 체육관이 없으면 안내, 지도에서 위치를 골라 등록 신청(24시간·대표번호) → 목록엔 없고 내 정보에 승인 대기', (tester) async {
     final server = FakeServer();
-    await pumpApp(tester, savedTokens: loggedIn, server: server);
+    final map = FakeMapPicker();
+    await pumpApp(tester, savedTokens: loggedIn, server: server, mapPicker: map);
     expect(find.textContaining('5km 안에 등록된 체육관이 없어요'), findsOneWidget);
 
     await tester.tap(find.text('체육관 등록'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('현재 위치로 등록돼요'), findsOneWidget);
+    await tester.tap(find.text('지도에서 위치 정하기'));
+    await tester.pumpAndSettle();
+    expect(map.openedAt.single.latitude, here.latitude); // 지도는 현재 위치에서 시작
+    expect(find.text('위치 다시 정하기'), findsOneWidget);
 
     await fill(tester, '체육관 이름', '새체육관');
     await fill(tester, '주소', '테스트시 새로 1');
     await fill(tester, '대표번호', '031-123-4567');
     await fill(tester, '코트 수', '5');
+    await tester.ensureVisible(find.text('24시간 운영'));
     await tester.tap(find.text('24시간 운영'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(FilledButton, '등록 신청'));
@@ -118,8 +124,8 @@ void main() {
     expect(server.lastBody('POST /gyms'), {
       'name': '새체육관',
       'address': '테스트시 새로 1',
-      'latitude': here.latitude,
-      'longitude': here.longitude,
+      'latitude': pickedOnMap.latitude,
+      'longitude': pickedOnMap.longitude,
       'authRadiusM': 100,
       'openTime': '00:00',
       'closeTime': '00:00',
@@ -153,6 +159,51 @@ void main() {
     expect(find.text('반경은 10~1000m로 입력해 주세요.'), findsOneWidget);
     expect(find.text('대표번호를 확인해 주세요. (예: 031-123-4567)'), findsOneWidget);
     expect(server.calls, isNot(contains('POST /gyms')));
+  });
+
+  testWidgets('체육관 등록: 위치를 안 정하면 서버로 보내지 않는다', (tester) async {
+    final server = FakeServer();
+    await pumpApp(tester, savedTokens: loggedIn, server: server);
+    await tester.tap(find.text('체육관 등록'));
+    await tester.pumpAndSettle();
+
+    await fill(tester, '체육관 이름', '새체육관');
+    await fill(tester, '주소', '테스트시 새로 1');
+    await fill(tester, '대표번호', '031-123-4567');
+    await fill(tester, '코트 수', '5');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '등록 신청'));
+    await tester.tap(find.widgetWithText(FilledButton, '등록 신청'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('지도에서 체육관 위치를 정해 주세요.'), findsOneWidget);
+    expect(server.calls, isNot(contains('POST /gyms')));
+  });
+
+  testWidgets('체육관 등록: 현재 위치를 못 가져와도 지도(기본 위치에서 시작)로 등록할 수 있다', (tester) async {
+    final server = FakeServer();
+    final map = FakeMapPicker();
+    await pumpApp(
+      tester,
+      savedTokens: loggedIn,
+      server: server,
+      location: FakeLocation(const LocationFailed(LocationProblem.denied)),
+      mapPicker: map,
+    );
+    await tester.tap(find.text('체육관 등록'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('지도에서 위치 정하기'));
+    await tester.pumpAndSettle();
+    expect(map.openedAt.single.latitude, defaultMapCenter.latitude);
+
+    await fill(tester, '체육관 이름', '새체육관');
+    await fill(tester, '주소', '테스트시 새로 1');
+    await fill(tester, '대표번호', '031-123-4567');
+    await fill(tester, '코트 수', '5');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '등록 신청'));
+    await tester.tap(find.widgetWithText(FilledButton, '등록 신청'));
+    await tester.pumpAndSettle();
+
+    expect(server.lastBody('POST /gyms')['latitude'], pickedOnMap.latitude);
   });
 
   group('둘러보기 (로그인 전)', () {
@@ -236,7 +287,7 @@ void main() {
       expect(find.widgetWithText(FilledButton, '로그인'), findsOneWidget);
 
       await login(tester, 'a@test.com', 'password123');
-      expect(find.textContaining('현재 위치로 등록돼요'), findsOneWidget);
+      expect(find.text('지도에서 위치 정하기'), findsOneWidget);
     });
   });
 }

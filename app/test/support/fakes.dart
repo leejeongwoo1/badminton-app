@@ -277,6 +277,19 @@ class FakeLocation implements LocationService {
 
 const here = LatLng(37.5, 127.0);
 
+/// 가짜 지도에서 고르는 위치 (현재 위치와 다른 곳 = 체육관에 가지 않고 등록)
+const pickedOnMap = LatLng(37.51, 127.02);
+
+/// 가짜 지도: 시작 위치를 기록하고 [pickedOnMap]을 고른다
+class FakeMapPicker {
+  final List<LatLng> openedAt = [];
+
+  Future<LatLng?> call(BuildContext context, {required LatLng initial, LatLng? me}) async {
+    openedAt.add(initial);
+    return pickedOnMap;
+  }
+}
+
 Future<(FakeServer, MemoryTokenStore)> pumpApp(
   WidgetTester tester, {
   Tokens? savedTokens,
@@ -285,6 +298,7 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
   ModePreference? modes,
   ValueNotifier<String?>? lastMessage,
   List<String>? dialed,
+  FakeMapPicker? mapPicker,
   bool settle = true,
 }) async {
   server ??= FakeServer();
@@ -305,6 +319,7 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
         modePreference: modes ?? MemoryModePreference(),
         pollInterval: null,
         dial: (phone) async => dialed?.add(phone),
+        pickLocation: (mapPicker ?? FakeMapPicker()).call,
       ),
     ),
   );
