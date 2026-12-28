@@ -126,7 +126,6 @@ void main() {
       'address': '테스트시 새로 1',
       'latitude': pickedOnMap.latitude,
       'longitude': pickedOnMap.longitude,
-      'authRadiusM': 100,
       'openTime': '00:00',
       'closeTime': '00:00',
       'courtCount': 5,
@@ -149,14 +148,13 @@ void main() {
 
     await fill(tester, '대표번호', '12345');
     await fill(tester, '코트 수', '31');
-    await fill(tester, '체크인 인정 반경', '5');
     await tester.ensureVisible(find.widgetWithText(FilledButton, '등록 신청'));
     await tester.tap(find.widgetWithText(FilledButton, '등록 신청'));
     await tester.pumpAndSettle();
 
     expect(find.text('이름을 입력해 주세요. (100자 이하)'), findsOneWidget);
     expect(find.text('코트는 1~30면으로 입력해 주세요.'), findsOneWidget);
-    expect(find.text('반경은 10~1000m로 입력해 주세요.'), findsOneWidget);
+    expect(find.text('체크인 인정 반경'), findsNothing); // 반경은 서버가 500m로 고정
     expect(find.text('대표번호를 확인해 주세요. (예: 031-123-4567)'), findsOneWidget);
     expect(server.calls, isNot(contains('POST /gyms')));
   });

@@ -28,7 +28,6 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
   final _address = TextEditingController();
   final _phone = TextEditingController();
   final _courtCount = TextEditingController();
-  final _radius = TextEditingController(text: '100');
   bool _allDay = false;
   TimeOfDay _open = const TimeOfDay(hour: 6, minute: 0);
   TimeOfDay _close = const TimeOfDay(hour: 22, minute: 0);
@@ -54,7 +53,6 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
     _address.dispose();
     _phone.dispose();
     _courtCount.dispose();
-    _radius.dispose();
     super.dispose();
   }
 
@@ -103,7 +101,6 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
           name: _name.text.trim(),
           address: _address.text.trim(),
           position: position,
-          authRadiusM: int.parse(_radius.text),
           // 서버 규칙: 여는 시각 == 닫는 시각이면 24시간 운영
           openTime: _allDay ? '00:00' : _hhmm(_open),
           closeTime: _allDay ? '00:00' : _hhmm(_close),
@@ -202,19 +199,9 @@ class _GymRegisterScreenState extends State<GymRegisterScreen> {
                   ),
                 if (!_allDay && _close.hour * 60 + _close.minute < _open.hour * 60 + _open.minute)
                   Text('자정을 넘겨 다음 날 ${_hhmm(_close)}까지 운영하는 것으로 등록돼요.', style: theme.textTheme.bodySmall),
-                TextFormField(
-                  controller: _radius,
-                  decoration: const InputDecoration(
-                    labelText: '체크인 인정 반경',
-                    suffixText: 'm',
-                    helperText: '체육관 중심에서 이 거리 안에 있어야 체크인돼요 (10~1000m)',
-                  ),
-                  keyboardType: TextInputType.number,
-                  inputFormatters: digitsOnly,
-                  validator: (v) => _intIn(v, 10, 1000, '반경은 10~1000m로 입력해 주세요.'),
-                ),
                 Text(
                   '운영자가 대표번호로 확인한 뒤 승인하면 목록에 나오고, 이 체육관의 관리자가 돼요. '
+                  '체육관 위치에서 500m 안에 있으면 체크인할 수 있어요. '
                   '같은 위치(약 50m 안)에 이미 등록됐거나 신청 중인 체육관이 있으면 신청할 수 없어요.',
                   style: theme.textTheme.bodySmall,
                 ),
