@@ -40,11 +40,22 @@ class CourtState {
   CourtState.fromJson(Map<String, dynamic> json)
     : number = json['courtNumber'] as int,
       inUse = json['status'] == 'IN_USE',
-      startedAt = json['startedAt'] == null ? null : DateTime.parse(json['startedAt'] as String);
+      startedAt = json['startedAt'] == null ? null : DateTime.parse(json['startedAt'] as String),
+      teamA = _names(json['teamA']),
+      teamB = _names(json['teamB']);
 
   final int number;
   final bool inUse;
   final DateTime? startedAt;
+
+  /// 게임 중인 사람 닉네임. 이 체육관에 체크인했을 때만 서버가 준다 (아니면 null)
+  final List<String>? teamA;
+  final List<String>? teamB;
+
+  bool get hasPlayers => teamA != null && teamB != null;
+
+  static List<String>? _names(Object? team) =>
+      team == null ? null : [for (final p in team as List) (p as Map<String, dynamic>)['nickname'] as String];
 }
 
 /// 체육관 현황 (GET /gyms/{id}/status)

@@ -28,6 +28,9 @@ public class CurrentUserIdArgumentResolver implements HandlerMethodArgumentResol
         if (SecurityContextHolder.getContext().getAuthentication() instanceof JwtAuthenticationToken token) {
             return Long.valueOf(token.getToken().getSubject());
         }
+        if (!parameter.getParameterAnnotation(CurrentUserId.class).required()) {
+            return null;
+        }
         throw new BusinessException(ErrorCode.UNAUTHORIZED);
     }
 }

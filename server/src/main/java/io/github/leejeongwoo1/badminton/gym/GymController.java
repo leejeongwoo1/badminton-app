@@ -78,10 +78,11 @@ public class GymController {
         return ResponseEntity.ok(gymService.getGym(gymId));
     }
 
-    /** GET /api/v1/gyms/{gymId}/status : 체육관 현황 (체크인 인원, 대기 인원, 코트 상태) */
+    /** GET /api/v1/gyms/{gymId}/status : 체육관 현황 (체크인 인원, 대기 인원, 코트 상태). 이 체육관에 체크인한 사람에게만 코트별 참가자 */
     @GetMapping("/{gymId}/status")
-    public ResponseEntity<GymStatusResponse> getStatus(HttpServletRequest http, @PathVariable Long gymId) {
+    public ResponseEntity<GymStatusResponse> getStatus(HttpServletRequest http, @PathVariable Long gymId,
+                                                       @CurrentUserId(required = false) Long userId) {
         gymReadRateLimit.check(http);
-        return ResponseEntity.ok(gymQueryService.getStatus(gymId));
+        return ResponseEntity.ok(gymQueryService.getStatus(gymId, userId));
     }
 }

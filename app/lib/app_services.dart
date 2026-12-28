@@ -33,6 +33,7 @@ class AppServices {
     required this.lastMessage,
     required this.modePreference,
     this.pollInterval = const Duration(seconds: 10),
+    this.clockTick = const Duration(seconds: 1),
     PhoneDialer? dial,
     LocationPicker? pickLocation,
   }) : dial = dial ?? launchDialer,
@@ -59,6 +60,9 @@ class AppServices {
   /// 매칭·게임이 진행 중일 때 화면이 켜져 있으면 이 간격으로 상태를 다시 읽는다 (푸시가 늦거나 안 와도 화면이 바뀌도록).
   /// null이면 끈다 (테스트).
   final Duration? pollInterval;
+
+  /// 매칭 대기 타이머가 다시 그리는 간격. null이면 멈춘다 (테스트: pumpAndSettle이 끝나도록)
+  final Duration? clockTick;
   final LocationService location;
 
   /// FCM 설치 ID (등록 전에는 null)

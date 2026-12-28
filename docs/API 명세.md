@@ -159,14 +159,17 @@
 ```json
 { "gymId": 3, "checkedInCount": 14, "waitingCount": 5,
   "courts": [
-    { "courtNumber": 1, "status": "IN_USE", "startedAt": "2026-12-24T10:05:00Z" },
-    { "courtNumber": 2, "status": "IN_USE", "startedAt": "2026-12-24T10:12:00Z" },
-    { "courtNumber": 3, "status": "AVAILABLE", "startedAt": null } ],
+    { "courtNumber": 1, "status": "IN_USE", "startedAt": "2026-12-24T10:05:00Z",
+      "teamA": [{ "userId": 1, "nickname": "정우" }, { "userId": 7, "nickname": "민지" }],
+      "teamB": [{ "userId": 9, "nickname": "철수" }, { "userId": 4, "nickname": "영희" }] },
+    { "courtNumber": 2, "status": "AVAILABLE", "startedAt": null, "teamA": [], "teamB": [] } ],
   "waitingGames": 1 }
 ```
 
 - `waitingCount` = 매칭 대기열에서 기다리는 사람 수, `waitingGames` = 매칭됐지만 빈 코트를 기다리는 게임 수
 - `startedAt`은 게임 중인 코트만 (첫 점수 제출 = 게임 종료 = 코트 반납이므로 `IN_PROGRESS` 게임의 시작 시각)
+- `teamA`·`teamB`(게임 중인 사람, 팀마다 userId 순): **보는 사람이 이 체육관에 체크인해 있을 때만** (토큰 없음·체크인 안 함·다른 체육관이면 모든 코트가 `null`). 체크인했으면 빈 코트는 `[]`. 탈퇴한 사람은 "탈퇴한 사용자"
+- 토큰은 선택: 보내면 체크인 여부를 확인하고, 없으면 둘러보기처럼 동작
 - 에러: `404 GYM_NOT_FOUND`
 
 ---

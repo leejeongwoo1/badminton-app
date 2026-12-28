@@ -96,7 +96,8 @@ void main() {
     });
     expect(await modes.load(), {GameMode.menDoubles, GameMode.any}); // 다음에도 이대로
     expect(find.text('매칭 상대를 찾는 중'), findsOneWidget);
-    expect(find.text('3분째 대기 · 남복, 성별 무관'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^03:\d\d$')), findsOneWidget); // 대기 타이머 mm:ss
+    expect(find.text('대기 시간 · 남복, 성별 무관'), findsOneWidget);
 
     await tester.tap(find.widgetWithText(OutlinedButton, '매칭 취소'));
     await settle(tester);
@@ -126,7 +127,8 @@ void main() {
       };
     final push = ValueNotifier<String?>(null);
     await pumpApp(tester, savedTokens: loggedIn, server: server, lastMessage: push, settle: false);
-    expect(find.text('방금 대기 · 성별 무관'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^00:0\d$')), findsOneWidget);
+    expect(find.text('대기 시간 · 성별 무관'), findsOneWidget);
 
     server
       ..status = 'MATCHED'
@@ -178,7 +180,11 @@ void main() {
   });
 
   testWidgets('불참 신고는 시작 3분 전엔 막힌다', (tester) async {
-    await pumpApp(tester, savedTokens: loggedIn, server: playing(startedAgo: const Duration(minutes: 1)));
+    await pumpApp(
+      tester,
+      savedTokens: loggedIn,
+      server: playing(startedAgo: const Duration(minutes: 1)),
+    );
     expect(tester.widget<TextButton>(find.widgetWithText(TextButton, '불참 신고 (시작 3분 뒤부터)')).onPressed, isNull);
   });
 

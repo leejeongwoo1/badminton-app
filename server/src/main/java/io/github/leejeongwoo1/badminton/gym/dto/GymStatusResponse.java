@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.gym.dto;
 
+import io.github.leejeongwoo1.badminton.game.dto.GamePlayerView;
 import io.github.leejeongwoo1.badminton.gym.CourtStatus;
 import java.time.Instant;
 import java.util.List;
@@ -16,7 +17,11 @@ public record GymStatusResponse(
         long waitingGames
 ) {
 
-    /** startedAt은 게임 중인 코트만 (AVAILABLE이면 null) */
-    public record CourtItem(int courtNumber, CourtStatus status, Instant startedAt) {
+    /**
+     * startedAt은 게임 중인 코트만 (AVAILABLE이면 null).
+     * teamA·teamB는 게임 중인 코트 + 보는 사람이 이 체육관에 체크인했을 때만 (아니면 null)
+     */
+    public record CourtItem(int courtNumber, CourtStatus status, Instant startedAt,
+                            List<GamePlayerView> teamA, List<GamePlayerView> teamB) {
     }
 }
