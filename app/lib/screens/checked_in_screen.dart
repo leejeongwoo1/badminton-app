@@ -7,7 +7,6 @@ import '../gym/gym_status_view.dart';
 import '../match/game_dialogs.dart';
 import '../match/game_widgets.dart';
 import '../match/match_api.dart';
-import 'home_screen.dart';
 
 /// 체크인 중인 체육관 화면. 내 상태(check_ins.status)에 따라 위쪽이 바뀐다.
 /// - RESTING: 모드 고르기 + 매칭 시작 (지난 게임 결과가 있으면 함께)
@@ -139,10 +138,7 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
     final theme = Theme.of(context);
     final playing = _checkIn.status == 'PLAYING';
     return Scaffold(
-      appBar: AppBar(
-        title: Text(_checkIn.gymName),
-        actions: [AccountMenu(services: widget.services)],
-      ),
+      appBar: AppBar(title: Text(_checkIn.gymName)),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
@@ -5,34 +7,57 @@ import '../app_services.dart';
 import '../auth/auth_controller.dart';
 import '../auth/login_gate.dart';
 import '../gym/gym_api.dart';
+import '../gym/gym_card.dart';
 import '../gym/gym_map.dart';
 import '../location/location_service.dart';
+import '../theme/tokens.dart';
+import '../theme/wordmark.dart';
 import 'gym_detail_screen.dart';
 import 'gym_register_screen.dart';
-import 'home_screen.dart';
 
-/// 체육관 찾기 (체크인 전 화면, 로그인 전에는 둘러보기 화면)
-/// - 로그인 없이도 목록·지도·상세·현황을 볼 수 있다. 체크인·체육관 등록을 누르면 로그인부터
-/// - 위치 권한이 있으면 주변 5km 체육관을 가까운 순으로 (+ 지도)
-/// - 권한이 없으면 안내 + 이름 검색 (체크인은 위치가 있어야 가능)
+/// 첫 화면: 주변 체육관 (docs/ui/첫화면.png). 로그인 없이도 볼 수 있다.
+/// - 상단: 로고 + 번개민턴, 이름 검색(돋보기), 현재 동네 버튼(누르면 위치를 다시 확인)
+/// - '지금 칠 수 있는 곳 N곳'(서버가 지금 운영 중인 곳만 준다) + 목록/지도 전환
+/// - 정렬 칩: 가까운 순 / 사람 많은 순 / 내 급수 비슷(로그인 필요, 앱에서 정렬)
+/// - 보이는 동안 [AppServices.gymListInterval]마다 자동으로, 당기면 위치부터 다시 읽는다
+/// - 위치 권한이 없으면 목록 자리에 안내 + 이름 검색, 목록 맨 아래에 체육관 등록
 class GymListScreen extends StatefulWidget {
-  const GymListScreen({super.key, required this.services});
+  const GymListScreen({super.key, required this.services, this.visible = true});
 
   final AppServices services;
+
+  /// 다른 탭을 보고 있으면 false → 자동 새로 고침을 멈춘다
+  final bool visible;
 
   @override
   State<GymListScreen> createState() => _GymListScreenState();
 }
 
-class _GymListScreenState extends State<GymListScreen> {
+enum _View { list, map }
+
+class _GymListScreenState extends State<GymListScreen> with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   LocationResult? _location;
+  String? _place;
   List<GymSummary>? _gyms;
   String? _error;
   bool _loading = true;
+  _View _view = _View.list;
+  Timer? _timer;
+  bool _foreground = true;
 
-  /// 검색어로 찾은 결과를 보고 있는가 (아니면 주변 목록)
+  /// 내 급수 ('내 급수 비슷' 정렬용, 처음 고를 때 한 번 읽는다)
+  Grade? _myGrade;
+
+  /// 돋보기를 눌러 검색창을 열었는가, 검색 결과를 보고 있는가
+  bool _searchOpen = false;
   bool _searching = false;
+
+  /// 늦게 도착한 이전 응답이 새 응답을 덮어쓰지 않게
+  int _loadSeq = 0;
+
+  AppServices get _services => widget.services;
+  GymSort get _sort => _services.gymSort.value;
 
   LatLng? get _myPosition => switch (_location) {
     LocationOk(:final position) => position,
@@ -42,66 +67,160 @@ class _GymListScreenState extends State<GymListScreen> {
   @override
   void initState() {
     super.initState();
-    widget.services.refresh.addListener(_reload);
+    WidgetsBinding.instance.addObserver(this);
+    _services.refresh.addListener(_reload);
     _locateAndLoad();
   }
 
   @override
+  void didUpdateWidget(GymListScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.visible != widget.visible) {
+      if (widget.visible) {
+        _reload(); // 다른 탭에 있는 동안 바뀌었을 수 있다
+      } else {
+        _timer?.cancel();
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final foreground = state == AppLifecycleState.resumed;
+    if (foreground == _foreground) return;
+    _foreground = foreground;
+    if (foreground && widget.visible) {
+      _reload();
+    } else {
+      _timer?.cancel();
+    }
+  }
+
+  @override
   void dispose() {
-    widget.services.refresh.removeListener(_reload);
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _services.refresh.removeListener(_reload);
     _searchController.dispose();
     super.dispose();
   }
 
-  /// 위치를 확인하고(처음이면 권한을 묻는다) 주변 목록을 불러온다
+  /// 위치를 확인하고(처음이면 권한을 묻는다) 목록을 읽는다. 동네 이름은 따로 채운다
   Future<void> _locateAndLoad() async {
     setState(() {
       _loading = true;
       _error = null;
     });
-    final location = await widget.services.location.current();
+    final location = await _services.location.current();
     if (!mounted) return;
     setState(() => _location = location);
-    if (location is LocationOk && !_searching) {
-      await _run(() => widget.services.gyms.nearby(location.position));
-    } else {
-      setState(() => _loading = false);
+    if (location is LocationOk) {
+      _services.location.placeName(location.position).then((place) {
+        if (mounted) setState(() => _place = place);
+      });
     }
+    await _load();
   }
 
-  Future<void> _search(String query) async {
-    final q = query.trim();
-    if (q.isEmpty) {
-      setState(() => _searching = false);
-      await _locateAndLoad();
+  /// 지금 보던 목록(주변 또는 검색)을 위치는 그대로 두고 다시 읽는다
+  Future<void> _load() async {
+    final seq = ++_loadSeq;
+    _timer?.cancel();
+    final position = _myPosition;
+    final query = _searchController.text.trim();
+    if (!_searching && position == null) {
+      setState(() => _loading = false);
       return;
     }
-    setState(() => _searching = true);
-    await _run(() => widget.services.gyms.search(q, at: _myPosition));
-  }
-
-  Future<void> _run(Future<List<GymSummary>> Function() load) async {
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final gyms = await load();
-      if (mounted) setState(() => _gyms = gyms);
+      final sort = _sort;
+      var gyms = _searching
+          ? await _services.gyms.search(query, at: position)
+          : await _services.gyms.nearby(position!, sort: sort);
+      if (!_searching && sort == GymSort.similarGrade) {
+        gyms = _bySimilarGrade(gyms, _myGrade ??= await _loadMyGrade());
+      }
+      if (mounted && seq == _loadSeq) setState(() => _gyms = gyms);
     } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      if (mounted && seq == _loadSeq) setState(() => _error = e.message);
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && seq == _loadSeq) setState(() => _loading = false);
     }
+    _scheduleAutoRefresh();
   }
 
-  /// 지금 보던 목록(주변 또는 검색)을 다시 읽는다
-  Future<void> _reload() => _searching ? _search(_searchController.text) : _locateAndLoad();
+  Future<Grade?> _loadMyGrade() async {
+    final me = await _services.match.me();
+    return Grade.values.where((g) => g.apiValue == me.grade).firstOrNull;
+  }
 
-  /// 체크인하면 상세 화면이 [RefreshSignal]로 알리고, 홈이 체크인 화면으로 바꾼다
+  /// 주 급수가 내 급수와 가까운 순 (같으면 서버가 준 가까운 순). 주 급수가 없는(아무도 없는) 곳은 맨 뒤
+  static List<GymSummary> _bySimilarGrade(List<GymSummary> gyms, Grade? mine) {
+    if (mine == null) return gyms;
+    int gap(GymSummary g) => g.mainGrade == null ? 99 : (g.mainGrade!.index - mine.index).abs();
+    final indexed = gyms.indexed.toList()
+      ..sort((a, b) {
+        final byGap = gap(a.$2) - gap(b.$2);
+        return byGap != 0 ? byGap : a.$1 - b.$1;
+      });
+    return [for (final (_, g) in indexed) g];
+  }
+
+  void _scheduleAutoRefresh() {
+    _timer?.cancel();
+    final interval = _services.gymListInterval;
+    if (interval == null || !widget.visible || !_foreground || !mounted) return;
+    _timer = Timer(interval, _load);
+  }
+
+  /// 당겨서 새로 고침·체크인 후: 주변 목록이면 위치부터 다시
+  Future<void> _reload() => _searching ? _load() : _locateAndLoad();
+
+  Future<void> _selectSort(GymSort sort) async {
+    if (sort == _sort) return;
+    if (sort == GymSort.similarGrade && _services.auth.status != AuthStatus.loggedIn) {
+      // 로그인하면 홈이 새로 만들어진다 → 새 화면이 이 정렬로 시작하도록 먼저 적어 둔다
+      final navigator = Navigator.of(context);
+      final previous = _sort;
+      _services.gymSort.value = sort;
+      if (!await ensureLoggedIn(navigator, _services.auth)) {
+        _services.gymSort.value = previous;
+      }
+      return;
+    }
+    setState(() => _services.gymSort.value = sort);
+    await _load();
+  }
+
+  Future<void> _search(String query) async {
+    if (query.trim().isEmpty) {
+      _closeSearch();
+      return;
+    }
+    setState(() => _searching = true);
+    await _load();
+  }
+
+  void _closeSearch() {
+    _searchController.clear();
+    setState(() {
+      _searchOpen = false;
+      _searching = false;
+      _gyms = null;
+    });
+    _locateAndLoad();
+  }
+
+  /// 체크인하면 상세 화면이 [RefreshSignal]로 알리고, 홈이 '내 게임' 탭으로 바꾼다
   void _open(GymSummary gym) {
     Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => GymDetailScreen(services: widget.services, gym: gym)),
+      MaterialPageRoute(
+        builder: (_) => GymDetailScreen(services: _services, gym: gym),
+      ),
     );
   }
 
@@ -109,127 +228,300 @@ class _GymListScreenState extends State<GymListScreen> {
   Future<void> _register() async {
     final navigator = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    if (!await ensureLoggedIn(navigator, widget.services.auth)) return;
-    final registered = await navigator
-        .push<bool>(MaterialPageRoute(builder: (_) => GymRegisterScreen(services: widget.services)));
-    if (registered != true) return;
-    messenger.showSnackBar(
-      const SnackBar(content: Text('등록 신청했어요. 운영자가 확인하고 승인하면 알려 드릴게요. (내 정보에서 확인)')),
+    if (!await ensureLoggedIn(navigator, _services.auth)) return;
+    final registered = await navigator.push<bool>(
+      MaterialPageRoute(builder: (_) => GymRegisterScreen(services: _services)),
     );
-    if (mounted) {
-      _searchController.clear();
-      _searching = false;
-    }
-    widget.services.refresh.fire();
+    if (registered != true) return;
+    messenger.showSnackBar(const SnackBar(content: Text('등록 신청했어요. 운영자가 확인하고 승인하면 알려 드릴게요. (내 정보에서 확인)')));
+    _services.refresh.fire();
+  }
+
+  String get _title {
+    final count = _gyms?.length;
+    if (_searching) return count == null ? '검색 결과' : '검색 결과 $count곳';
+    return count == null || _myPosition == null ? '지금 칠 수 있는 곳' : '지금 칠 수 있는 곳 $count곳';
   }
 
   @override
   Widget build(BuildContext context) {
-    final gyms = _gyms;
+    final showMap = _view == _View.map && !_searching && _myPosition != null;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('체육관 찾기'),
-        actions: [
-          if (widget.services.auth.status == AuthStatus.loggedIn)
-            AccountMenu(services: widget.services)
-          else
-            TextButton(
-              onPressed: () => ensureLoggedIn(Navigator.of(context), widget.services.auth),
-              child: const Text('로그인'),
+      backgroundColor: AppColors.canvas,
+      body: SafeArea(
+        bottom: false,
+        child: Column(
+          crossAxisAlignment: .stretch,
+          children: [
+            _Header(
+              place: _place,
+              location: _location,
+              searchOpen: _searchOpen,
+              onSearch: () => _searchOpen ? _closeSearch() : setState(() => _searchOpen = true),
+              onPlace: _locateAndLoad,
             ),
+            if (_searchOpen)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(AppSpacing.screen, 0, AppSpacing.screen, AppSpacing.md),
+                child: _SearchField(controller: _searchController, onSubmitted: _search),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(AppSpacing.screen, AppSpacing.xs, AppSpacing.screen, AppSpacing.md),
+              child: Row(
+                children: [
+                  Expanded(child: Text(_title, style: AppTextStyles.screenTitle)),
+                  if (!_searching) _ViewToggle(value: _view, onChanged: (v) => setState(() => _view = v)),
+                ],
+              ),
+            ),
+            if (!_searching)
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.screen),
+                  children: [
+                    for (final sort in GymSort.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: AppSpacing.sm),
+                        child: _SortChip(label: sort.label, selected: sort == _sort, onTap: () => _selectSort(sort)),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: AppSpacing.md),
+            if (_loading) const LinearProgressIndicator(minHeight: 2) else const SizedBox(height: 2),
+            Expanded(child: showMap ? _map() : _list()),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _map() {
+    final gyms = _gyms ?? const [];
+    if (naverMapClientId.isEmpty) {
+      return const Center(child: Text('지도를 쓸 수 없어요. (네이버 지도 Client ID 필요)', style: AppTextStyles.cardMeta));
+    }
+    return GymMap(gyms: gyms, myPosition: _myPosition!, onTapGym: _open, height: null);
+  }
+
+  Widget _list() {
+    final gyms = _gyms;
+    return RefreshIndicator(
+      onRefresh: _reload,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.screen, AppSpacing.sm, AppSpacing.screen, AppSpacing.xxl),
+        children: [
+          if (!_searching)
+            if (_location case final LocationFailed failed)
+              _LocationNotice(failed: failed, onRetry: _locateAndLoad, services: _services)
+            else if (_location case LocationOk(precise: false))
+              _Notice(
+                message: '대략적인 위치만 허용돼 있어요. 체크인하려면 \'정확한 위치\'를 켜 주세요.',
+                action: TextButton(onPressed: _services.location.openSettings, child: const Text('설정 열기')),
+              ),
+          if (_error != null) _Notice(message: _error!),
+          if (!_loading && _error == null && gyms != null && gyms.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpacing.xxl),
+              child: Text(
+                _searching ? '\'${_searchController.text.trim()}\' 이름의 체육관이 없어요.' : '5km 안에 지금 운영 중인 체육관이 없어요.',
+                style: AppTextStyles.cardMeta,
+                textAlign: TextAlign.center,
+              ),
+            ),
+          if (gyms != null && (_searching || _myPosition != null))
+            for (final gym in gyms)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpacing.md),
+                child: GymCard(gym: gym, onTap: () => _open(gym)),
+              ),
+          if (!_loading) _RegisterLink(onTap: _register),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _register,
-        icon: const Icon(Icons.add_location_alt),
-        label: const Text('체육관 등록'),
-      ),
-      body: RefreshIndicator(
-        onRefresh: _reload,
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 96),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: '체육관 이름으로 찾기',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _searching
-                      ? IconButton(
-                          tooltip: '검색 지우기',
-                          icon: const Icon(Icons.clear),
-                          onPressed: () {
-                            _searchController.clear();
-                            _search('');
-                          },
-                        )
-                      : null,
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({
+    required this.place,
+    required this.location,
+    required this.searchOpen,
+    required this.onSearch,
+    required this.onPlace,
+  });
+
+  final String? place;
+  final LocationResult? location;
+  final bool searchOpen;
+  final VoidCallback onSearch;
+  final VoidCallback onPlace;
+
+  @override
+  Widget build(BuildContext context) {
+    final label = switch (location) {
+      LocationFailed() => '위치 꺼짐',
+      LocationOk() => place ?? '내 위치',
+      null => '위치 확인 중',
+    };
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(AppSpacing.screen, AppSpacing.md, AppSpacing.screen, AppSpacing.lg),
+      child: Row(
+        children: [
+          const BrandMark(),
+          const SizedBox(width: AppSpacing.sm),
+          const Text('번개민턴', style: AppTextStyles.brand),
+          const Spacer(),
+          IconButton(
+            tooltip: searchOpen ? '검색 닫기' : '이름으로 찾기',
+            icon: Icon(searchOpen ? Icons.close : Icons.search, color: AppColors.text),
+            onPressed: onSearch,
+          ),
+          Material(
+            color: AppColors.surface,
+            shape: const StadiumBorder(side: BorderSide(color: AppColors.line)),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: onPlace,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpacing.md, vertical: AppSpacing.sm),
+                child: Row(
+                  mainAxisSize: .min,
+                  children: [
+                    const Icon(Icons.location_on_outlined, size: 16, color: AppColors.text),
+                    const SizedBox(width: AppSpacing.xs),
+                    Text(label, style: AppTextStyles.chip),
+                  ],
                 ),
-                textInputAction: TextInputAction.search,
-                onSubmitted: _search,
               ),
             ),
-            if (_location case final LocationFailed failed)
-              _LocationBanner(failed: failed, onRetry: _locateAndLoad, services: widget.services),
-            if (_location case LocationOk(precise: false))
-              _Banner(
-                message: '대략적인 위치만 허용돼 있어요. 체크인하려면 \'정확한 위치\'를 켜 주세요.',
-                action: TextButton(onPressed: widget.services.location.openSettings, child: const Text('설정 열기')),
-              ),
-            if (!_searching && gyms != null && gyms.isNotEmpty && _myPosition != null)
-              GymMap(gyms: gyms, myPosition: _myPosition!, onTapGym: _open),
-            if (_loading) const LinearProgressIndicator(),
-            if (_error != null) Padding(padding: const EdgeInsets.all(16), child: Text(_error!)),
-            if (!_loading && _error == null && gyms != null && gyms.isEmpty && (_searching || _myPosition != null))
-              Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(
-                  _searching
-                      ? '\'${_searchController.text.trim()}\' 이름의 체육관이 없어요.'
-                      : '5km 안에 등록된 체육관이 없어요.\n지금 체육관에 있다면 직접 등록해 보세요.',
-                ),
-              ),
-            if (gyms != null && (_searching || _myPosition != null))
-              for (final gym in gyms) _GymTile(gym: gym, onTap: () => _open(gym)),
-          ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SearchField extends StatelessWidget {
+  const _SearchField({required this.controller, required this.onSubmitted});
+
+  final TextEditingController controller;
+  final ValueChanged<String> onSubmitted;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(AppRadius.segment),
+      borderSide: const BorderSide(color: AppColors.line),
+    );
+    return TextField(
+      controller: controller,
+      autofocus: true,
+      decoration: InputDecoration(
+        hintText: '체육관 이름으로 찾기',
+        prefixIcon: const Icon(Icons.search),
+        filled: true,
+        fillColor: AppColors.surface,
+        isDense: true,
+        border: border,
+        enabledBorder: border,
+      ),
+      textInputAction: TextInputAction.search,
+      onSubmitted: onSubmitted,
+    );
+  }
+}
+
+/// 목록/지도 전환 (회색 바탕 + 고른 쪽만 흰 알약)
+class _ViewToggle extends StatelessWidget {
+  const _ViewToggle({required this.value, required this.onChanged});
+
+  final _View value;
+  final ValueChanged<_View> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget segment(_View view, String label) {
+      final selected = view == value;
+      return GestureDetector(
+        onTap: () => onChanged(view),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg, vertical: AppSpacing.sm),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.segment - AppSpacing.xs),
+          ),
+          child: Text(
+            label,
+            style: AppTextStyles.chip.copyWith(color: selected ? AppColors.text : AppColors.textSecondary),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(AppSpacing.xs),
+      decoration: BoxDecoration(color: AppColors.chipFill, borderRadius: BorderRadius.circular(AppRadius.segment)),
+      child: Row(mainAxisSize: .min, children: [segment(_View.list, '목록'), segment(_View.map, '지도')]),
+    );
+  }
+}
+
+/// 정렬 칩: 고르면 검정 바탕 흰 글자, 아니면 흰 바탕 + 테두리
+class _SortChip extends StatelessWidget {
+  const _SortChip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: selected ? AppColors.text : AppColors.surface,
+      shape: StadiumBorder(side: BorderSide(color: selected ? AppColors.text : AppColors.line)),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: AppSpacing.lg),
+          child: Center(
+            widthFactor: 1,
+            child: Text(
+              label,
+              style: AppTextStyles.chip.copyWith(color: selected ? AppColors.surface : AppColors.text),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-class _GymTile extends StatelessWidget {
-  const _GymTile({required this.gym, required this.onTap});
+class _RegisterLink extends StatelessWidget {
+  const _RegisterLink({required this.onTap});
 
-  final GymSummary gym;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return ListTile(
-      title: Text(gym.name),
-      subtitle: Text(
-        [
-          gym.address,
-          [
-            gym.isOpenNow ? '운영 중' : '운영 시간 아님',
-            gym.hoursLabel,
-            '코트 ${gym.courtCount}면',
-            '체크인 ${gym.checkedInCount}명',
-          ].join(' · '),
-        ].join('\n'),
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.sm),
+      child: Row(
+        mainAxisAlignment: .center,
+        children: [
+          const Text('찾는 체육관이 없나요?', style: AppTextStyles.cardMeta),
+          TextButton(onPressed: onTap, child: const Text('체육관 등록')),
+        ],
       ),
-      isThreeLine: true,
-      trailing: gym.distanceLabel == null ? null : Text(gym.distanceLabel!),
-      onTap: onTap,
     );
   }
 }
 
-class _LocationBanner extends StatelessWidget {
-  const _LocationBanner({required this.failed, required this.onRetry, required this.services});
+class _LocationNotice extends StatelessWidget {
+  const _LocationNotice({required this.failed, required this.onRetry, required this.services});
 
   final LocationFailed failed;
   final VoidCallback onRetry;
@@ -246,29 +538,29 @@ class _LocationBanner extends StatelessWidget {
       LocationProblem.serviceDisabled ||
       LocationProblem.unavailable => TextButton(onPressed: onRetry, child: const Text('다시 확인')),
     };
-    return _Banner(message: '${failed.message}\n위치 없이도 이름으로 체육관을 찾아 현황을 볼 수 있어요.', action: action);
+    return _Notice(message: '${failed.message}\n위 돋보기로 체육관 이름을 찾아 현황을 볼 수 있어요.', action: action);
   }
 }
 
-class _Banner extends StatelessWidget {
-  const _Banner({required this.message, required this.action});
+class _Notice extends StatelessWidget {
+  const _Notice({required this.message, this.action});
 
   final String message;
-  final Widget action;
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
-        child: Column(
-          crossAxisAlignment: .stretch,
-          children: [
-            Text(message),
-            Align(alignment: Alignment.centerRight, child: action),
-          ],
-        ),
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppSpacing.md),
+      padding: const EdgeInsets.fromLTRB(AppSpacing.lg, AppSpacing.md, AppSpacing.sm, AppSpacing.sm),
+      decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppRadius.card)),
+      child: Column(
+        crossAxisAlignment: .stretch,
+        children: [
+          Text(message, style: AppTextStyles.cardMeta.copyWith(color: AppColors.text)),
+          if (action != null) Align(alignment: Alignment.centerRight, child: action),
+          if (action == null) const SizedBox(height: AppSpacing.sm),
+        ],
       ),
     );
   }

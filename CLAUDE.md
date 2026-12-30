@@ -16,7 +16,7 @@
 | 서버 | Spring Boot **4.1** + Java 21, Gradle (`server/`) |
 | DB | PostgreSQL 17 (로컬은 `server/compose.yaml`, `docker compose up -d`) |
 | 마이그레이션 | Flyway (`server/src/main/resources/db/migration`) |
-| 앱 | Flutter 3.50, **Android만** (iOS 보류) (`app/`). 표시 이름 **번개민턴**(`AndroidManifest.xml`의 `android:label`, `MaterialApp.title`). 아이콘은 `app/assets/icon/app_icon.png`(C안) → `dart run flutter_launcher_icons`로 생성(설정은 `pubspec.yaml`). 브랜드 색은 `lib/theme/brand_colors.dart`(`BrandColors.primary` #FFD400, `dark` #14161B), 앱 테마는 `lib/theme/app_theme.dart`(`AppTheme.light()`: 노랑은 면으로만, 그 위·흰 배경 위 글자는 검정, 배경은 중립 흰색·회색). 워드마크 로고는 `Wordmark` 위젯(`lib/theme/wordmark.dart`, 밝은/어두운 배경용 2종). 임시 패키지 `com.badmintonmatch.app`(출시 빌드 #38에서 확정, 그 전엔 바꾸지 않음). Firebase 설정 파일은 커밋 안 함 → `app/README.md` |
+| 앱 | Flutter 3.50, **Android만** (iOS 보류) (`app/`). 표시 이름 **번개민턴**(`AndroidManifest.xml`의 `android:label`, `MaterialApp.title`). 아이콘은 `app/assets/icon/app_icon.png`(C안) → `dart run flutter_launcher_icons`로 생성(설정은 `pubspec.yaml`). 브랜드 색은 `lib/theme/brand_colors.dart`(`BrandColors.primary` #FFD400, `dark` #14161B), 앱 테마는 `lib/theme/app_theme.dart`(`AppTheme.light()`: 노랑은 면으로만, 그 위·흰 배경 위 글자는 검정, 배경은 중립 흰색·회색). 워드마크 로고는 `Wordmark` 위젯(`lib/theme/wordmark.dart`, 밝은/어두운 배경용 2종, 작은 로고 `BrandMark`). 화면의 색·간격·모서리·글자 크기는 `lib/theme/tokens.dart`(`AppColors`·`AppSpacing`·`AppRadius`·`AppTextStyles`, 바탕 #F4F4F1)에서만 가져다 쓴다. 임시 패키지 `com.badmintonmatch.app`(출시 빌드 #38에서 확정, 그 전엔 바꾸지 않음). Firebase 설정 파일은 커밋 안 함 → `app/README.md` |
 | 배포 | **Fly.io**(서버, 도쿄, `badminton-match-api.fly.dev`) + **Supabase**(PostgreSQL 무료, 도쿄). `main` 머지 → CI 통과 → 자동 배포. **상용화 전이라 개발할 때만 켠다**(`server/fly.sh on`/`off`, 꺼져 있으면 배포돼도 꺼진 채). 운영 설정·비밀 값·명령은 `docs/배포.md` |
 | 푸시 | Firebase Cloud Messaging (`firebase-admin`), 기기 식별은 **설치 ID(FID)** (`setFid`). 키(`FCM_CREDENTIALS_FILE`)가 없으면 로그만 남김 |
 
@@ -61,6 +61,7 @@ docker compose up -d     # 로컬 DB
 - **인증**: access 토큰(JWT) 30분 / refresh 토큰 14일, refresh는 DB에 해시로 저장하고 재발급마다 교체(1회용). **한 계정 = 한 기기**(새 로그인 시 이전 refresh 무효). 로그아웃 = refresh 폐기.
 - **회원 탈퇴**: **익명화**(이메일·닉네임·비밀번호 `NULL` + `deleted_at`, V6 CHECK 제약으로 보장). 게임·점수·체크인 기록은 남고 다른 사람에게 "탈퇴한 사용자"로 보임. **체크인 중이면 거부**, **비밀번호 다시 입력**. 같은 이메일로 재가입 가능. 탈퇴한 사용자의 access 토큰은 `ActiveUserTokenValidator`가 요청마다 401. 앱(`DELETE /users/me`) + 웹 페이지(`/account/delete`, 스토어 요건).
 - **둘러보기(로그인 전)**: 토큰이 없으면 스플래시 → 체육관 찾기(지도·목록). 체육관 조회 3개(`GET /gyms`, `/gyms/{id}`, `/gyms/{id}/status`)만 토큰 없이 허용(토큰 없으면 IP당 1분 120번). 체크인·체육관 등록을 누르면 로그인(→ 회원가입) 후 하던 일로 돌아온다(체크인은 이어서 바로 실행). 저장된 토큰이 있으면 바로 홈(자동 로그인).
+- **앱 하단 탭**: 주변 체육관(첫 화면, 로그인 없이) / 내 게임(체크인한 체육관의 매칭·게임·점수, 체크인하면 자동 이동·체크아웃하면 주변 체육관으로) / 내 정보. 로그인 전에 내 게임·내 정보를 누르면 로그인. '내 급수 비슷' 정렬은 앱에서(주 급수와 내 급수 차이 → 거리, 로그인 필요). 동네 버튼은 휴대폰 주소 변환(`geocoding`)으로 '구 동', 동을 모르면 '시 구'.
 - **조회 공개 범위**: `GET /games/{id}`는 참가자만, 제출된 점수는 참가자끼리 모두 공개. 체육관 현황의 코트별 게임 중인 사람 닉네임은 **그 체육관에 체크인한 사람에게만**(둘러보기·다른 체육관이면 null). `GET /me/current`는 체크인 안 했어도 200(모두 null).
 - **MVP 제외**: 상호 평가, 점수 이의 제기 별도 기능, 체육관 전광판 화면.
 
@@ -106,7 +107,7 @@ docker compose up -d     # 로컬 DB
 
 ## 진행 상황 / 다음 할 일
 
-완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 개발용 봇(local 프로필), 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신), 앱 로그인·회원가입(토큰 저장·자동 refresh, 로그인 시 FID 서버 등록), 네이버 지도 실제 확인(Client ID는 `app/README.md`), 배포(Fly.io + Supabase, 자동 배포, V5 Supabase 공개 역할 권한 제거), 체육관 찾기·체크인(주변/검색 `GET /gyms`, 현황 `GET /gyms/{id}/status`, 앱 목록·지도·등록·체크인·체크아웃 화면), 앱 매칭·게임·점수 화면(`GET /users/me`, `/me/current`의 `lastGame`, 모드 칩·지난 선택 기억, 진행 중엔 10초 폴링), 보안 점검(횟수 제한·운영 JWT 검사·Dependabot), 회원 탈퇴(익명화, V6, 앱 화면 + 웹 페이지), 첫 화면 체육관 카드용 목록 API(혼잡도·주 급수·주 연령대·종료 임박, 회원가입 출생연도 V10 — 앱 화면은 다음 작업).
+완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 개발용 봇(local 프로필), 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신), 앱 로그인·회원가입(토큰 저장·자동 refresh, 로그인 시 FID 서버 등록), 네이버 지도 실제 확인(Client ID는 `app/README.md`), 배포(Fly.io + Supabase, 자동 배포, V5 Supabase 공개 역할 권한 제거), 체육관 찾기·체크인(주변/검색 `GET /gyms`, 현황 `GET /gyms/{id}/status`, 앱 목록·지도·등록·체크인·체크아웃 화면), 앱 매칭·게임·점수 화면(`GET /users/me`, `/me/current`의 `lastGame`, 모드 칩·지난 선택 기억, 진행 중엔 10초 폴링), 보안 점검(횟수 제한·운영 JWT 검사·Dependabot), 회원 탈퇴(익명화, V6, 앱 화면 + 웹 페이지), 첫 화면 체육관 카드용 목록 API(혼잡도·주 급수·주 연령대·종료 임박, 회원가입 출생연도 V10), 앱 첫 화면(`docs/ui/첫화면.png` 시안: 하단 탭 주변 체육관/내 게임/내 정보, 체육관 카드, 정렬 칩, 목록/지도, 30초 자동 새로고침, 가입 화면 출생연도).
 
 다음 순서 (자세한 할 일·진행 상태는 작업 보드):
 1. **출시 준비** — 개발: #38 출시 빌드, #40 약관 동의 화면 / 출시: #45 개발자 계정, #46 앱 이름·로고, #47 스토어 등록 / 법률: #48 위치기반서비스사업자 신고 확인, #49 약관·개인정보처리방침

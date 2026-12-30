@@ -23,6 +23,9 @@ Future<void> launchDialer(String phone) async {
   await launchUrl(Uri(scheme: 'tel', path: phone.replaceAll(RegExp(r'[^0-9+]'), '')));
 }
 
+/// 하단 탭 (주변 체육관 / 내 게임 / 내 정보)
+enum HomeTab { gyms, myGame, myInfo }
+
 /// 화면들이 함께 쓰는 객체 묶음. 테스트에서는 가짜로 바꿔 끼운다.
 class AppServices {
   AppServices({
@@ -34,6 +37,7 @@ class AppServices {
     required this.modePreference,
     this.pollInterval = const Duration(seconds: 10),
     this.clockTick = const Duration(seconds: 1),
+    this.gymListInterval = const Duration(seconds: 30),
     PhoneDialer? dial,
     LocationPicker? pickLocation,
   }) : dial = dial ?? launchDialer,
@@ -41,7 +45,9 @@ class AppServices {
        admin = AdminApi(api),
        gyms = GymApi(api),
        match = MatchApi(api),
-       refresh = RefreshSignal();
+       refresh = RefreshSignal(),
+       homeTab = ValueNotifier(HomeTab.gyms),
+       gymSort = ValueNotifier(GymSort.distance);
 
   final ApiClient api;
   final AuthController auth;
@@ -60,6 +66,15 @@ class AppServices {
   /// 매칭·게임이 진행 중일 때 화면이 켜져 있으면 이 간격으로 상태를 다시 읽는다 (푸시가 늦거나 안 와도 화면이 바뀌도록).
   /// null이면 끈다 (테스트).
   final Duration? pollInterval;
+
+  /// 첫 화면(주변 체육관)이 보이는 동안 목록을 다시 읽는 간격. null이면 끈다 (테스트)
+  final Duration? gymListInterval;
+
+  /// 지금 고른 하단 탭. 로그인 전에 '내 정보' 등을 눌러 로그인하면 홈이 새로 만들어져도 그 탭으로 열리게 여기 둔다
+  final ValueNotifier<HomeTab> homeTab;
+
+  /// 첫 화면 정렬. '내 급수 비슷'을 누르고 로그인하면 새 화면도 그 정렬로 시작하게 여기 둔다
+  final ValueNotifier<GymSort> gymSort;
 
   /// 매칭 대기 타이머가 다시 그리는 간격. null이면 멈춘다 (테스트: pumpAndSettle이 끝나도록)
   final Duration? clockTick;

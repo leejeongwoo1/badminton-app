@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'support/fakes.dart';
 
 void main() {
-  testWidgets('토큰이 없으면 로그인 화면 없이 둘러보기(체육관 찾기), 저장된 토큰이 있으면 바로 홈', (tester) async {
+  testWidgets('토큰이 없으면 로그인 화면 없이 둘러보기(주변 체육관), 저장된 토큰이 있으면 바로 홈', (tester) async {
     final (guest, _) = await pumpApp(tester);
     expect(isGuestHome(tester), isTrue);
     expect(find.widgetWithText(FilledButton, '로그인'), findsNothing); // 로그인 화면이 아님
@@ -18,8 +18,7 @@ void main() {
       tester,
       savedTokens: const Tokens(accessToken: 'a', refreshToken: 'r'),
     );
-    expect(find.text('체육관 찾기'), findsOneWidget);
-    expect(find.byTooltip('내 정보'), findsOneWidget);
+    expect(isNearbyHome(tester), isTrue);
     expect(server.calls, contains('GET /me/current'));
   });
 
@@ -34,6 +33,7 @@ void main() {
     await fill(tester, '비밀번호', 'short');
     await fill(tester, '비밀번호 확인', 'different');
     await fill(tester, '닉네임', 'a');
+    await fillBirthYear(tester, '1900');
     await tester.ensureVisible(find.widgetWithText(FilledButton, '가입하기'));
     await tester.tap(find.widgetWithText(FilledButton, '가입하기'));
     await tester.pumpAndSettle();
@@ -42,6 +42,7 @@ void main() {
     expect(find.text('비밀번호는 8~64자로 입력해 주세요.'), findsOneWidget);
     expect(find.text('비밀번호가 서로 달라요.'), findsOneWidget);
     expect(find.text('닉네임은 2~30자로 입력해 주세요.'), findsOneWidget);
+    expect(find.textContaining('출생연도를 4자리로 입력해 주세요.'), findsOneWidget);
     expect(find.text('성별을 골라 주세요.'), findsOneWidget);
     expect(find.text('급수를 골라 주세요.'), findsOneWidget);
     expect(server.requests, isEmpty);
@@ -57,6 +58,8 @@ void main() {
     await fill(tester, '비밀번호', 'password123');
     await fill(tester, '비밀번호 확인', 'password123');
     await fill(tester, '닉네임', '정우');
+    await fillBirthYear(tester);
+    await tester.ensureVisible(find.text('C'));
     await tester.tap(find.text('남성'));
     await tester.tap(find.text('C'));
     await tester.pumpAndSettle();
@@ -69,12 +72,12 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('가입하기')));
     await tester.pumpAndSettle();
 
-    // 가입·로그인 화면이 닫히고 로그인한 홈
-    expect(find.text('체육관 찾기'), findsOneWidget);
-    expect(find.byTooltip('내 정보'), findsOneWidget);
+    // 가입·로그인 화면이 닫히고, 로그인하려고 누른 내 정보 탭
+    expect(find.widgetWithText(AppBar, '내 정보'), findsOneWidget);
     expect(find.text('처음이신가요? 회원가입'), findsNothing);
     expect(server.users['new@test.com'], containsPair('gender', 'MALE'));
     expect(server.users['new@test.com'], containsPair('grade', 'C'));
+    expect(server.users['new@test.com'], containsPair('birthYear', 1998));
     expect(server.calls, containsAllInOrder(['POST /auth/signup', 'POST /auth/login']));
     expect(server.calls, contains('PUT /users/me/push-token'));
     final pushRequest = server.requests.firstWhere((r) => r.url.path.endsWith('/push-token'));
@@ -92,8 +95,10 @@ void main() {
     expect(find.text('이메일 또는 비밀번호가 맞지 않아요.'), findsOneWidget);
 
     await login(tester, 'a@test.com', 'password123');
-    expect(find.text('체육관 찾기'), findsOneWidget);
-    expect(find.byTooltip('내 정보'), findsOneWidget);
+    expect(find.widgetWithText(AppBar, '내 정보'), findsOneWidget); // 로그인하려고 누른 탭으로
+    await tester.tap(tab('주변 체육관'));
+    await tester.pumpAndSettle();
+    expect(isNearbyHome(tester), isTrue);
     expect(server.calls, contains('PUT /users/me/push-token'));
 
     await openMyInfo(tester);

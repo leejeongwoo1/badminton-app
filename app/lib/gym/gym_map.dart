@@ -20,9 +20,12 @@ const markerPadding = EdgeInsets.fromLTRB(64, 72, 64, 40);
 
 /// 주변 체육관 지도: 내 위치 + 체육관 핀(이름), 핀을 누르면 상세로.
 class GymMap extends StatefulWidget {
-  const GymMap({super.key, required this.gyms, required this.myPosition, required this.onTapGym});
+  const GymMap({super.key, required this.gyms, required this.myPosition, required this.onTapGym, this.height = 240});
 
   final List<GymSummary> gyms;
+
+  /// null이면 주어진 공간을 모두 채운다 (첫 화면의 지도 보기)
+  final double? height;
   final LatLng myPosition;
   final void Function(GymSummary gym) onTapGym;
 
@@ -70,7 +73,7 @@ class _GymMapState extends State<GymMap> {
   Widget build(BuildContext context) {
     if (naverMapClientId.isEmpty) return const SizedBox.shrink();
     return SizedBox(
-      height: 240,
+      height: widget.height ?? double.infinity,
       child: NaverMap(
         options: NaverMapViewOptions(initialCameraPosition: NCameraPosition(target: _me, zoom: 13)),
         onMapReady: (controller) {
@@ -113,7 +116,11 @@ class GymLocationMap extends StatelessWidget {
         child: NaverMap(
           options: NaverMapViewOptions(initialCameraPosition: NCameraPosition(target: at, zoom: 16)),
           onMapReady: (controller) => controller.addOverlay(
-            NMarker(id: 'gym', position: at, caption: NOverlayCaption(text: name)),
+            NMarker(
+              id: 'gym',
+              position: at,
+              caption: NOverlayCaption(text: name),
+            ),
           ),
         ),
       ),

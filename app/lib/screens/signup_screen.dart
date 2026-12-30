@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
@@ -18,11 +19,24 @@ class _SignupScreenState extends State<SignupScreen> {
   final _password = TextEditingController();
   final _passwordConfirm = TextEditingController();
   final _nickname = TextEditingController();
+  final _birthYear = TextEditingController();
   Gender? _gender;
   Grade? _grade;
   bool _submitted = false; // 제출을 한 번 누른 뒤부터 성별·급수 미선택 안내를 보여 준다
   bool _submitting = false;
   String? _error;
+
+  /// 출생연도 범위: 1930 ~ 올해-10 (서버와 같은 규칙)
+  static const minBirthYear = 1930;
+  static int get maxBirthYear => DateTime.now().year - 10;
+
+  static String? validateBirthYear(String? value) {
+    final year = int.tryParse(value?.trim() ?? '');
+    if (year == null || year < minBirthYear || year > maxBirthYear) {
+      return '출생연도를 4자리로 입력해 주세요. ($minBirthYear~$maxBirthYear)';
+    }
+    return null;
+  }
 
   static final _emailPattern = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
@@ -32,6 +46,7 @@ class _SignupScreenState extends State<SignupScreen> {
     _password.dispose();
     _passwordConfirm.dispose();
     _nickname.dispose();
+    _birthYear.dispose();
     super.dispose();
   }
 
@@ -66,6 +81,7 @@ class _SignupScreenState extends State<SignupScreen> {
         nickname: _nickname.text.trim(),
         gender: _gender!,
         grade: grade,
+        birthYear: int.parse(_birthYear.text.trim()),
       );
       // 가입과 동시에 로그인됨 → true로 닫으면 로그인 화면도 닫히고 하려던 일(체크인 등)로 돌아간다
       if (mounted) Navigator.of(context).pop(true);
@@ -118,6 +134,17 @@ class _SignupScreenState extends State<SignupScreen> {
                     final length = v?.trim().length ?? 0;
                     return (length < 2 || length > 30) ? '닉네임은 2~30자로 입력해 주세요.' : null;
                   },
+                ),
+                TextFormField(
+                  controller: _birthYear,
+                  decoration: const InputDecoration(
+                    labelText: '출생연도',
+                    hintText: '예: 1998',
+                    helperText: '체육관의 주 연령대를 보여 줄 때만 써요 (개인별로는 안 보여요)',
+                  ),
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+                  validator: validateBirthYear,
                 ),
                 Text('성별', style: Theme.of(context).textTheme.titleSmall),
                 SegmentedButton<Gender>(

@@ -14,10 +14,11 @@ void main() {
       ..gyms = [gymJson(1, '가까운체육관', distanceM: 300, checkedIn: 5), gymJson(2, '먼체육관', distanceM: 2400)];
     await pumpApp(tester, savedTokens: loggedIn, server: server);
 
+    expect(find.text('지금 칠 수 있는 곳 2곳'), findsOneWidget);
     expect(find.text('가까운체육관'), findsOneWidget);
-    expect(find.text('300m'), findsOneWidget);
-    expect(find.text('2.4km'), findsOneWidget);
-    expect(find.textContaining('체크인 5명'), findsOneWidget);
+    expect(find.textContaining('0.3km', findRichText: true), findsOneWidget);
+    expect(find.textContaining('2.4km', findRichText: true), findsOneWidget);
+    expect(find.text('5명', findRichText: true), findsOneWidget);
 
     await tester.tap(find.text('가까운체육관'));
     await tester.pumpAndSettle();
@@ -41,7 +42,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '나가기'));
     await tester.pumpAndSettle();
     expect(server.calls, contains('DELETE /check-ins/current'));
-    expect(find.text('체육관 찾기'), findsOneWidget);
+    expect(isNearbyHome(tester), isTrue); // 체크아웃하면 주변 체육관 탭으로
   });
 
   testWidgets('체크인 거부(반경 밖)는 서버 메시지를 보여 주고 목록에 머문다', (tester) async {
@@ -70,6 +71,8 @@ void main() {
     await tester.tap(find.text('설정 열기'));
     expect(location.settingsOpened, 1);
 
+    await tester.tap(find.byTooltip('이름으로 찾기'));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '수원');
     await tester.testTextInput.receiveAction(TextInputAction.search);
     await tester.pumpAndSettle();
@@ -106,7 +109,7 @@ void main() {
     final server = FakeServer();
     final map = FakeMapPicker();
     await pumpApp(tester, savedTokens: loggedIn, server: server, mapPicker: map);
-    expect(find.textContaining('5km 안에 등록된 체육관이 없어요'), findsOneWidget);
+    expect(find.textContaining('5km 안에 지금 운영 중인 체육관이 없어요'), findsOneWidget);
 
     await tester.tap(find.text('체육관 등록'));
     await tester.pumpAndSettle();
@@ -137,7 +140,7 @@ void main() {
       'courtCount': 5,
       'phone': '031-123-4567',
     });
-    expect(find.text('체육관 찾기'), findsOneWidget);
+    expect(isNearbyHome(tester), isTrue);
     expect(find.textContaining('등록 신청했어요'), findsOneWidget);
     expect(find.text('새체육관'), findsNothing); // 승인 전에는 목록에 없음
 
@@ -255,6 +258,8 @@ void main() {
       await fill(tester, '비밀번호', 'password123');
       await fill(tester, '비밀번호 확인', 'password123');
       await fill(tester, '닉네임', '정우');
+      await fillBirthYear(tester);
+      await tester.ensureVisible(find.text('C'));
       await tester.tap(find.text('남성'));
       await tester.tap(find.text('C'));
       await tester.pumpAndSettle();

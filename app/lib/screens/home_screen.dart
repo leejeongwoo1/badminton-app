@@ -4,15 +4,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
 import '../app_services.dart';
+import '../auth/auth_controller.dart';
+import '../auth/login_gate.dart';
+import '../gym/gym_api.dart';
 import '../match/match_api.dart';
+import '../theme/tokens.dart';
 import 'checked_in_screen.dart';
-import 'my_info_screen.dart';
 import 'gym_list_screen.dart';
+import 'my_info_screen.dart';
 
-/// 로그인 후 첫 화면 (로그인 전에는 둘러보기 = [GymListScreen]이 맨 아래 화면). GET /me/current로 지금 상황을 보고 화면을 고른다.
-/// - 체크인 안 함 → 체육관 찾기
-/// - 체크인 중 → 체육관 화면 (매칭·게임·점수)
+/// 앱의 맨 아래 화면: 하단 탭 3개 (주변 체육관 / 내 게임 / 내 정보). 로그인 전(둘러보기)에도 같은 화면이다.
+/// - 주변 체육관: 첫 화면 [GymListScreen]. 로그인 없이 볼 수 있다
+/// - 내 게임: 체크인한 체육관의 매칭·게임·점수 ([CheckedInScreen]). 체크인하면 자동으로 이 탭으로, 체크아웃하면 주변 체육관으로
+/// - 내 정보: [MyInfoScreen]
+/// 로그인 전에 내 게임·내 정보를 누르면 로그인 화면부터 띄운다.
 ///
+/// 로그인한 뒤에는 GET /me/current로 지금 상황을 읽는다.
 /// 새로 고침: 푸시를 받을 때, 앱으로 돌아올 때, 그리고 매칭·게임이 진행 중이면 [AppServices.pollInterval]마다.
 /// 새로 읽는 동안에도 이전 화면을 그대로 보여 준다 (깜빡이지 않게).
 class HomeScreen extends StatefulWidget {
@@ -25,6 +32,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
+  late HomeTab _tab;
   MeCurrent? _current;
   MyInfo? _me;
   ApiException? _error;
@@ -38,16 +46,54 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   static const _activeStatuses = {'QUEUED', 'MATCHED', 'PLAYING', 'AWAITING_RESULT'};
   static const _openResults = {'COLLECTING_SCORES', 'DISPUTED'};
 
+  AppServices get _services => widget.services;
+  bool get _loggedIn => _services.auth.status == AuthStatus.loggedIn;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_loggedIn) {
+      // 로그인 전에 고른 탭(내 정보 등)이 있으면 그 탭으로 연다
+      _tab = _services.homeTab.value;
+      WidgetsBinding.instance.addObserver(this);
+      _services.lastMessage.addListener(_reload);
+      _services.refresh.addListener(_reload);
+      _reload();
+    } else {
+      _tab = HomeTab.gyms;
+      _services.homeTab.value = HomeTab.gyms;
+      if (_services.gymSort.value == GymSort.similarGrade) _services.gymSort.value = GymSort.distance;
+    }
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    // 로그인 전 화면이면 붙인 적이 없지만, 떼는 건 붙이지 않았어도 괜찮다
+    WidgetsBinding.instance.removeObserver(this);
+    _services.lastMessage.removeListener(_reload);
+    _services.refresh.removeListener(_reload);
+    super.dispose();
+  }
+
   Future<void> _reload() async {
     final seq = ++_loadSeq;
     _poll?.cancel();
     try {
-      final results = await Future.wait<Object>([widget.services.match.current(), widget.services.match.me()]);
+      final results = await Future.wait<Object>([_services.match.current(), _services.match.me()]);
       if (!mounted || seq != _loadSeq) return;
+      final previous = _current;
+      final current = results[0] as MeCurrent;
       setState(() {
-        _current = results[0] as MeCurrent;
+        _current = current;
         _me = results[1] as MyInfo;
         _error = null;
+        // 체크인하면(앱을 켰을 때 이미 체크인해 있어도) 내 게임으로, 체크아웃하면 주변 체육관으로
+        final wasCheckedIn = previous?.checkIn != null;
+        final isCheckedIn = current.checkIn != null;
+        if (isCheckedIn && (previous == null || !wasCheckedIn)) _tab = HomeTab.myGame;
+        if (!isCheckedIn && wasCheckedIn && _tab == HomeTab.myGame) _tab = HomeTab.gyms;
+        _services.homeTab.value = _tab;
       });
     } on ApiException catch (e) {
       if (!mounted || seq != _loadSeq) return;
@@ -58,21 +104,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   void _schedulePoll() {
     _poll?.cancel();
-    final interval = widget.services.pollInterval;
+    final interval = _services.pollInterval;
     final current = _current;
     if (interval == null || !_foreground || !mounted || current == null) return;
-    final active =
-        _activeStatuses.contains(current.checkIn?.status) || _openResults.contains(current.lastGame?.status);
+    final active = _activeStatuses.contains(current.checkIn?.status) || _openResults.contains(current.lastGame?.status);
     if (active) _poll = Timer(interval, _reload);
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    widget.services.lastMessage.addListener(_reload);
-    widget.services.refresh.addListener(_reload);
-    _reload();
   }
 
   @override
@@ -87,61 +123,142 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  @override
-  void dispose() {
-    _poll?.cancel();
-    WidgetsBinding.instance.removeObserver(this);
-    widget.services.lastMessage.removeListener(_reload);
-    widget.services.refresh.removeListener(_reload);
-    super.dispose();
+  /// 로그인 전이면 로그인부터. 로그인하면 이 화면은 새 홈으로 바뀌므로 고른 탭을 먼저 적어 둔다
+  Future<void> _selectTab(HomeTab tab) async {
+    if (tab == _tab) return;
+    if (tab != HomeTab.gyms && !_loggedIn) {
+      _services.homeTab.value = tab;
+      if (!await ensureLoggedIn(Navigator.of(context), _services.auth)) {
+        _services.homeTab.value = HomeTab.gyms;
+      }
+      return;
+    }
+    setState(() => _tab = tab);
+    _services.homeTab.value = tab;
   }
 
   @override
   Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.canvas,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          // 주변 체육관은 다른 탭에 갔다 와도 위치·목록을 다시 읽지 않게 살려 둔다
+          Offstage(
+            offstage: _tab != HomeTab.gyms,
+            child: TickerMode(
+              enabled: _tab == HomeTab.gyms,
+              child: GymListScreen(services: _services, visible: _tab == HomeTab.gyms),
+            ),
+          ),
+          if (_tab == HomeTab.myGame) _myGame(),
+          if (_tab == HomeTab.myInfo) MyInfoScreen(services: _services),
+        ],
+      ),
+      bottomNavigationBar: _BottomTabs(tab: _tab, onSelect: _selectTab),
+    );
+  }
+
+  Widget _myGame() {
     final current = _current;
     final me = _me;
     if (current == null || me == null) {
       final error = _error;
-      if (error == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      if (error == null) return const Center(child: CircularProgressIndicator());
       // 다시 시도해도 안 되는 경우(저장된 로그인의 계정이 없어짐 등)를 위해 로그아웃도 둔다
-      return Scaffold(
-        appBar: AppBar(
-          title: const Text('번개민턴'),
-          actions: [AccountMenu(services: widget.services)],
-        ),
-        body: Center(
-          child: Column(
-            mainAxisSize: .min,
-            spacing: 12,
-            children: [
-              Text(error.message),
-              FilledButton(onPressed: _reload, child: const Text('다시 시도')),
-              TextButton(onPressed: widget.services.auth.logout, child: const Text('로그아웃')),
-            ],
-          ),
-        ),
+      return _Empty(
+        message: error.message,
+        actions: [
+          FilledButton(onPressed: _reload, child: const Text('다시 시도')),
+          TextButton(onPressed: _services.auth.logout, child: const Text('로그아웃')),
+        ],
       );
     }
-    if (current.checkIn == null) {
-      return GymListScreen(services: widget.services);
+    final checkIn = current.checkIn;
+    if (checkIn == null) {
+      return _Empty(
+        title: '체크인한 체육관이 없어요',
+        message: '체육관에 가서 체크인하면 여기서 매칭하고 게임해요.',
+        actions: [FilledButton(onPressed: () => _selectTab(HomeTab.gyms), child: const Text('주변 체육관 보기'))],
+      );
     }
-    return CheckedInScreen(services: widget.services, current: current, me: me, onChanged: _reload);
+    return CheckedInScreen(services: _services, current: current, me: me, onChanged: _reload);
   }
 }
 
-/// 앱바 오른쪽 버튼: 내 정보 (로그아웃·회원 탈퇴·운영자 메뉴는 그 안에)
-class AccountMenu extends StatelessWidget {
-  const AccountMenu({super.key, required this.services});
+class _Empty extends StatelessWidget {
+  const _Empty({this.title, required this.message, required this.actions});
 
-  final AppServices services;
+  final String? title;
+  final String message;
+  final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
-    return IconButton(
-      tooltip: '내 정보',
-      icon: const Icon(Icons.account_circle_outlined),
-      onPressed: () => Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => MyInfoScreen(services: services)),
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(AppSpacing.xxl),
+          child: Column(
+            mainAxisSize: .min,
+            spacing: AppSpacing.md,
+            children: [
+              if (title != null) Text(title!, style: AppTextStyles.cardTitle),
+              Text(message, style: AppTextStyles.cardMeta, textAlign: TextAlign.center),
+              ...actions,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 하단 탭: 흰 바탕 + 위 테두리, 고른 탭은 검정 굵게, 나머지는 회색
+class _BottomTabs extends StatelessWidget {
+  const _BottomTabs({required this.tab, required this.onSelect});
+
+  final HomeTab tab;
+  final ValueChanged<HomeTab> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    final labelStyle = WidgetStateTextStyle.resolveWith(
+      (states) => AppTextStyles.tabLabel.copyWith(
+        color: states.contains(WidgetState.selected) ? AppColors.text : AppColors.textTertiary,
+        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600,
+      ),
+    );
+    final iconTheme = WidgetStateProperty.resolveWith(
+      (states) => IconThemeData(
+        size: 26,
+        color: states.contains(WidgetState.selected) ? AppColors.text : AppColors.textTertiary,
+      ),
+    );
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: AppColors.line)),
+      ),
+      child: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: AppColors.surface,
+          indicatorColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          height: 68,
+          labelTextStyle: labelStyle,
+          iconTheme: iconTheme,
+        ),
+        child: NavigationBar(
+          selectedIndex: tab.index,
+          onDestinationSelected: (i) => onSelect(HomeTab.values[i]),
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.location_on_outlined), label: '주변 체육관'),
+            NavigationDestination(icon: Icon(Icons.bolt_outlined), label: '내 게임'),
+            NavigationDestination(icon: Icon(Icons.person_outline), label: '내 정보'),
+          ],
+        ),
       ),
     );
   }
