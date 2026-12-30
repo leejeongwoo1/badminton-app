@@ -12,6 +12,8 @@ public record SignupRequest(
         @NotBlank @Size(min = 8, max = 64) String password,
         @NotBlank @Size(min = 2, max = 30) String nickname,
         @NotNull Gender gender,
-        @NotNull Grade grade
+        @NotNull Grade grade,
+        /** 출생연도 (1930 ~ 올해-10, 범위는 UserService에서 검사). 생년월일 전체는 받지 않는다 */
+        @NotNull Integer birthYear
 ) {
 }

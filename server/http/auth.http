@@ -7,7 +7,8 @@ Content-Type: application/json
   "password": "password123",
   "nickname": "정우",
   "gender": "MALE",
-  "grade": "C"
+  "grade": "C",
+  "birthYear": 1995
 }
 
 ### 같은 이메일로 한 번 더 → 409 DUPLICATE_EMAIL
@@ -19,7 +20,8 @@ Content-Type: application/json
   "password": "password123",
   "nickname": "다른닉네임",
   "gender": "MALE",
-  "grade": "C"
+  "grade": "C",
+  "birthYear": 1995
 }
 
 ### 이메일 형식 오류 → 400 INVALID_REQUEST
@@ -31,7 +33,8 @@ Content-Type: application/json
   "password": "password123",
   "nickname": "테스트",
   "gender": "MALE",
-  "grade": "C"
+  "grade": "C",
+  "birthYear": 1995
 }
 
 ### 로그인 → 응답의 토큰을 변수(accessToken, refreshToken)에 저장. 다른 .http 파일에서도 {{accessToken}}으로 씀

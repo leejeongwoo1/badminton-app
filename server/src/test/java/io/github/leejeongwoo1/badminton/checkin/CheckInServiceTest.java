@@ -44,7 +44,7 @@ class CheckInServiceTest {
     void setUp() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         userId = userRepository.save(User.create(
-                "checkin-" + suffix + "@test.com", "hash", "체크인" + suffix, Gender.MALE, Grade.C)).getId();
+                "checkin-" + suffix + "@test.com", "hash", "체크인" + suffix, Gender.MALE, Grade.C, 1995)).getId();
         // 00:00 ~ 00:00 = 24시간 운영 (테스트를 실행하는 시각과 무관하게)
         gymId = TestGyms.saveApproved(gymRepository, "체크인테스트체육관", "부산",
                 AT_GYM.latitude(), AT_GYM.longitude(), 100,

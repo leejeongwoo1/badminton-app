@@ -90,7 +90,7 @@ class AccountDeletionApiTest {
     Account account() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         User user = userRepository.save(User.create("del-" + suffix + "@test.com", passwordEncoder.encode(PASSWORD),
-                "탈퇴" + suffix, Gender.MALE, Grade.C));
+                "탈퇴" + suffix, Gender.MALE, Grade.C, 1995));
         return new Account(user.getId(), user.getEmail(), user.getNickname());
     }
 
@@ -128,6 +128,7 @@ class AccountDeletionApiTest {
         assertThat(deleted.getEmail()).isNull();
         assertThat(deleted.getNickname()).isNull();
         assertThat(deleted.getPasswordHash()).isNull();
+        assertThat(deleted.getBirthYear()).isNull();
         assertThat(deleted.getDisplayNickname()).isEqualTo("탈퇴한 사용자");
         assertThat(jdbcTemplate.queryForObject("select count(*) from refresh_tokens where user_id = ?", Long.class, me.id())).isZero();
         assertThat(jdbcTemplate.queryForObject("select count(*) from push_tokens where user_id = ?", Long.class, me.id())).isZero();
@@ -151,7 +152,7 @@ class AccountDeletionApiTest {
 
         mockMvc.perform(post("/api/v1/auth/signup").with(newIp()).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"" + me.email() + "\",\"password\":\"" + PASSWORD + "\",\"nickname\":\""
-                                + me.nickname() + "\",\"gender\":\"FEMALE\",\"grade\":\"B\"}"))
+                                + me.nickname() + "\",\"gender\":\"FEMALE\",\"grade\":\"B\",\"birthYear\":1990}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.mmr").value(1400));   // 완전히 새 계정
     }

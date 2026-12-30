@@ -35,7 +35,7 @@ class AuthApiTest {
     void setUp() {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         userId = userRepository.save(User.create(
-                "authapi-" + suffix + "@test.com", "hash", "인증api" + suffix, Gender.FEMALE, Grade.D)).getId();
+                "authapi-" + suffix + "@test.com", "hash", "인증api" + suffix, Gender.FEMALE, Grade.D, 1995)).getId();
     }
 
     @Test

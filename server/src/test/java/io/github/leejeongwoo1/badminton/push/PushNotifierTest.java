@@ -34,7 +34,7 @@ class PushNotifierTest {
 
     Long user() {
         String s = UUID.randomUUID().toString().substring(0, 8);
-        return userRepository.save(User.create("notify-" + s + "@test.com", "hash", "알림" + s, Gender.MALE, Grade.C))
+        return userRepository.save(User.create("notify-" + s + "@test.com", "hash", "알림" + s, Gender.MALE, Grade.C, 1995))
                 .getId();
     }
 

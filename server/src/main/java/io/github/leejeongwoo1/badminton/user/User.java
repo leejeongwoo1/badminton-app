@@ -47,6 +47,10 @@ public class User {
     @Column(nullable = false)
     private int mmr;
 
+    /** 출생연도 (V10). 기존 회원·탈퇴한 사람은 null */
+    @Column(name = "birth_year")
+    private Integer birthYear;
+
     /** 역할 (V7). 가입하면 USER, ADMIN은 DB에서만 바꾼다 */
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -76,7 +80,8 @@ public class User {
     }
 
     /** 회원가입용 생성 메서드: 초기 MMR은 급수로 정한다 */
-    public static User create(String email, String passwordHash, String nickname, Gender gender, Grade grade) {
+    public static User create(String email, String passwordHash, String nickname, Gender gender, Grade grade,
+                              Integer birthYear) {
         User user = new User();
         user.email = email;
         user.passwordHash = passwordHash;
@@ -84,6 +89,7 @@ public class User {
         user.gender = gender;
         user.grade = grade;
         user.mmr = grade.getInitialMmr();
+        user.birthYear = birthYear;
         user.role = Role.USER;
         user.createdAt = Instant.now();
         return user;

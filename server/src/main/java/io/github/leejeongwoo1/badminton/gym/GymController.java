@@ -33,7 +33,7 @@ public class GymController {
 
     /**
      * GET /api/v1/gyms : 체육관 목록
-     * - lat, lng (+ radiusKm, 기본 5km): 주변 체육관, 가까운 순
+     * - lat, lng (+ radiusKm, 기본 5km, sort = distance(기본)|people): 지금 운영 중인 주변 체육관
      * - query: 이름 검색 (위치 없이도 가능, lat·lng를 같이 주면 거리도 채움)
      * 체육관 조회 3개는 토큰 없이도 된다 (로그인 전 둘러보기, 토큰이 없으면 IP당 횟수 제한)
      */
@@ -43,7 +43,8 @@ public class GymController {
             @RequestParam(required = false) Double lat,
             @RequestParam(required = false) Double lng,
             @RequestParam(required = false) Double radiusKm,
-            @RequestParam(required = false) String query) {
+            @RequestParam(required = false) String query,
+            @RequestParam(required = false) String sort) {
         gymReadRateLimit.check(http);
         boolean hasLocation = lat != null && lng != null;
         if ((lat == null) != (lng == null) || (hasLocation && (Math.abs(lat) > 90 || Math.abs(lng) > 180))) {
@@ -59,7 +60,9 @@ public class GymController {
         if (!hasLocation || radius <= 0 || radius > GymQueryService.MAX_RADIUS_KM) {
             throw new BusinessException(ErrorCode.INVALID_REQUEST);
         }
-        return ResponseEntity.ok(gymQueryService.findNearby(lat, lng, radius));
+        GymSort order = sort == null ? GymSort.DISTANCE
+                : GymSort.parse(sort).orElseThrow(() -> new BusinessException(ErrorCode.INVALID_REQUEST));
+        return ResponseEntity.ok(gymQueryService.findNearby(lat, lng, radius, order));
     }
 
     /** POST /api/v1/gyms : 체육관 등록 */

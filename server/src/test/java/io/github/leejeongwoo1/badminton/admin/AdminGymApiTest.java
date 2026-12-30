@@ -261,7 +261,7 @@ class AdminGymApiTest {
                         })
                         .content("""
                                 {"email":"%s","password":"password123","nickname":"역할%s","gender":"MALE",
-                                 "grade":"C","role":"ADMIN"}""".formatted(email, suffix)))
+                                 "grade":"C","birthYear":1995,"role":"ADMIN"}""".formatted(email, suffix)))
                 .andExpect(status().isCreated());
         assertThat(userRepository.findByEmail(email).orElseThrow().getRole()).isEqualTo(Role.USER);
     }

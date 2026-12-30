@@ -37,3 +37,12 @@ Authorization: Bearer {{accessToken}}
 ### 없는 체육관 조회 → 404 GYM_NOT_FOUND
 GET http://localhost:8080/api/v1/gyms/9999
 Authorization: Bearer {{accessToken}}
+
+### 주변 체육관 (첫 화면 카드, 지금 운영 중인 곳만, 가까운 순) — 토큰 없이도 됨
+GET http://localhost:8080/api/v1/gyms?lat=37.2410&lng=127.0800&radiusKm=5&sort=distance
+
+### 주변 체육관, 사람 많은 순
+GET http://localhost:8080/api/v1/gyms?lat=37.2410&lng=127.0800&sort=people
+
+### 모르는 정렬 → 400 INVALID_REQUEST
+GET http://localhost:8080/api/v1/gyms?lat=37.2410&lng=127.0800&sort=rating

@@ -73,7 +73,8 @@ public class BotService {
 
             String tag = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
             User bot = userRepository.save(
-                    User.create("bot-" + tag + BotAccounts.EMAIL_DOMAIN, NO_LOGIN, "봇" + tag, gender, grade));
+                    User.create("bot-" + tag + BotAccounts.EMAIL_DOMAIN, NO_LOGIN, "봇" + tag, gender, grade,
+                            randomBirthYear()));
             checkInRepository.saveAndFlush(CheckIn.create(bot.getId(), gymId, clock.instant()));
             // 모드가 성별과 안 맞으면 여기서 INVALID_MODE_FOR_GENDER → 전체 롤백
             queueService.enqueue(bot.getId(), new QueueRequest(List.copyOf(modes)));
@@ -119,6 +120,11 @@ public class BotService {
             throw new BusinessException(ErrorCode.INVALID_MODE_FOR_GENDER);
         }
         return random(candidates);
+    }
+
+    /** 20~49세 (주 연령대 화면 확인용) */
+    private int randomBirthYear() {
+        return java.time.Year.now(clock).getValue() - ThreadLocalRandom.current().nextInt(20, 50);
     }
 
     private static <T> T random(T[] values) {

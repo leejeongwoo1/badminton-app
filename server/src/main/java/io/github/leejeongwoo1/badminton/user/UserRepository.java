@@ -37,7 +37,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            update User u set u.email = null, u.nickname = null, u.passwordHash = null, u.deletedAt = :now
+            update User u set u.email = null, u.nickname = null, u.passwordHash = null, u.birthYear = null,
+                          u.deletedAt = :now
             where u.id = :id and u.deletedAt is null
               and not exists (select c.id from CheckIn c where c.userId = :id and c.checkedOutAt is null)
             """)
