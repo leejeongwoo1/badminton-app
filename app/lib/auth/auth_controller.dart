@@ -71,6 +71,7 @@ class AuthController extends ChangeNotifier {
     required String nickname,
     required Gender gender,
     required Grade grade,
+    required int birthYear,
   }) async {
     await _api.postPublic('/auth/signup', {
       'email': email,
@@ -78,6 +79,7 @@ class AuthController extends ChangeNotifier {
       'nickname': nickname,
       'gender': gender.apiValue,
       'grade': grade.apiValue,
+      'birthYear': birthYear,
     });
     await login(email: email, password: password);
   }

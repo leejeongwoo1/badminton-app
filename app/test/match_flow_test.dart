@@ -236,6 +236,8 @@ void main() {
     expect(find.text('15 : 21'), findsOneWidget); // 철수
     expect(find.text('21 : 15'), findsOneWidget); // 나
 
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '내 점수 수정'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '내 점수 수정'));
     await tester.pumpAndSettle();
     await tester.enterText(find.widgetWithText(TextField, '우리 팀 (나·민수)'), '15');
@@ -261,6 +263,10 @@ void main() {
   testWidgets('홈을 불러오지 못하면(계정이 없어짐 등) 에러 화면에서 로그아웃할 수 있다', (tester) async {
     final server = checkedIn()..meError = {'code': 'USER_NOT_FOUND', 'message': '사용자를 찾을 수 없어요.'};
     final (_, store) = await pumpApp(tester, savedTokens: loggedIn, server: server);
+    // 주변 체육관은 그대로 볼 수 있고, 내 게임 탭에서 에러와 로그아웃
+    expect(isNearbyHome(tester), isTrue);
+    await tester.tap(tab('내 게임'));
+    await tester.pumpAndSettle();
 
     expect(find.text('사용자를 찾을 수 없어요.'), findsOneWidget);
     await tester.tap(find.widgetWithText(TextButton, '로그아웃'));

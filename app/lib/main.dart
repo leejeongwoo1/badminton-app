@@ -15,7 +15,6 @@ import 'match/mode_preference.dart';
 import 'push/push_service.dart';
 import 'push/push_token_sync.dart';
 import 'screens/home_screen.dart';
-import 'screens/gym_list_screen.dart';
 import 'theme/app_theme.dart';
 import 'theme/wordmark.dart';
 
@@ -103,13 +102,12 @@ class _BadmintonAppState extends State<BadmintonApp> {
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
       theme: AppTheme.light(),
-      // 로그인 상태가 바뀌면 첫 화면을 바꾼다 (둘러보기 ↔ 홈). 로그인 화면은 체크인 등을 누를 때 위에 띄운다
+      // 로그인 상태가 바뀌면 홈(하단 탭)을 새로 만든다 (둘러보기 ↔ 로그인). 로그인 화면은 체크인 등을 누를 때 위에 띄운다
       home: ListenableBuilder(
         listenable: services.auth,
         builder: (context, _) => switch (services.auth.status) {
           AuthStatus.loading => const SplashScreen(),
-          AuthStatus.loggedOut => GymListScreen(key: const ValueKey('guest'), services: services),
-          AuthStatus.loggedIn => HomeScreen(services: services),
+          final status => HomeScreen(key: ValueKey(status), services: services),
         },
       ),
     );

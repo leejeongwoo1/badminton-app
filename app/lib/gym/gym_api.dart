@@ -1,5 +1,35 @@
 import '../api/api_client.dart';
+import '../auth/auth_controller.dart';
 import '../location/location_service.dart';
+
+/// 체육관 혼잡도 (코트 1면당 체크인 인원, 서버가 정한다). [bars] = 배지에 켜는 막대 수
+enum Congestion {
+  quiet('한산', 1),
+  normal('보통', 2),
+  busy('붐빔', 3);
+
+  const Congestion(this.label, this.bars);
+
+  final String label;
+  final int bars;
+
+  static Congestion parse(String? value) => switch (value) {
+    'BUSY' => busy,
+    'NORMAL' => normal,
+    _ => quiet,
+  };
+}
+
+/// 주변 체육관 정렬. [similarGrade]는 서버에 없어서 앱이 다시 정렬한다 (내 급수가 필요해 로그인해야 함)
+enum GymSort {
+  distance('가까운 순'),
+  people('사람 많은 순'),
+  similarGrade('내 급수 비슷');
+
+  const GymSort(this.label);
+
+  final String label;
+}
 
 /// 체육관 목록의 한 줄 (GET /gyms)
 class GymSummary {
@@ -13,7 +43,12 @@ class GymSummary {
       closeTime = json['closeTime'] as String,
       isOpenNow = json['isOpenNow'] as bool,
       courtCount = json['courtCount'] as int,
-      checkedInCount = json['checkedInCount'] as int;
+      checkedInCount = json['checkedInCount'] as int,
+      distanceKm = (json['distanceKm'] as num?)?.toDouble(),
+      congestion = Congestion.parse(json['congestion'] as String?),
+      mainGrade = _grade(json['mainGrade'] as String?),
+      mainAgeGroup = json['mainAgeGroup'] as String?,
+      closingInMinutes = json['closingInMinutes'] as int?;
 
   final int id;
   final String name;
@@ -26,13 +61,35 @@ class GymSummary {
   final int courtCount;
   final int checkedInCount;
 
+  /// 거리(km, 소수 1자리). 위치 없이 검색했으면 null
+  final double? distanceKm;
+  final Congestion congestion;
+
+  /// 체크인한 사람 중 가장 많은 급수. 아무도 없으면 null
+  final Grade? mainGrade;
+
+  /// 예: '20대 후반'. 출생연도를 아는 체크인 인원이 10명 미만이면 null (개인정보 보호)
+  final String? mainAgeGroup;
+
+  /// 종료까지 60분 이내면 남은 분, 아니면 null
+  final int? closingInMinutes;
+
+  /// '1시간 후 종료' / '25분 후 종료'. 곧 닫지 않으면 null
+  String? get closingLabel {
+    final m = closingInMinutes;
+    if (m == null) return null;
+    return m >= 60 ? '1시간 후 종료' : '$m분 후 종료';
+  }
+
+  static Grade? _grade(String? value) => Grade.values.where((g) => g.apiValue == value).firstOrNull;
+
   /// 00:00~00:00은 24시간
   String get hoursLabel => openTime == closeTime ? '24시간' : '$openTime~$closeTime';
 
+  /// 카드의 거리: 시안처럼 km 한 자리 ('0.3km', '2.4km')
   String? get distanceLabel {
-    final d = distanceM;
-    if (d == null) return null;
-    return d < 1000 ? '${d}m' : '${(d / 1000).toStringAsFixed(1)}km';
+    final km = distanceKm ?? (distanceM == null ? null : distanceM! / 1000);
+    return km == null ? null : '${km.toStringAsFixed(1)}km';
   }
 }
 
@@ -136,8 +193,10 @@ class GymApi {
 
   final ApiClient _api;
 
-  Future<List<GymSummary>> nearby(LatLng at) async {
-    final list = await _api.getList('/gyms?lat=${at.latitude}&lng=${at.longitude}');
+  /// 지금 운영 중인 주변 체육관 (서버가 정렬). [GymSort.similarGrade]는 서버에 없어 가까운 순으로 받는다
+  Future<List<GymSummary>> nearby(LatLng at, {GymSort sort = GymSort.distance}) async {
+    final serverSort = sort == GymSort.people ? 'people' : 'distance';
+    final list = await _api.getList('/gyms?lat=${at.latitude}&lng=${at.longitude}&sort=$serverSort');
     return [for (final g in list) GymSummary.fromJson(g as Map<String, dynamic>)];
   }
 

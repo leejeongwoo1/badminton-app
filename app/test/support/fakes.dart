@@ -26,6 +26,10 @@ Map<String, dynamic> gymJson(
   bool open = true,
   int courts = 4,
   int checkedIn = 0,
+  String congestion = 'QUIET',
+  String? mainGrade,
+  String? mainAgeGroup,
+  int? closingInMinutes,
 }) => {
   'gymId': id,
   'name': name,
@@ -38,6 +42,11 @@ Map<String, dynamic> gymJson(
   'isOpenNow': open,
   'courtCount': courts,
   'checkedInCount': checkedIn,
+  'distanceKm': distanceM == null ? null : (distanceM / 100).round() / 10,
+  'congestion': congestion,
+  'mainGrade': mainGrade,
+  'mainAgeGroup': mainAgeGroup,
+  'closingInMinutes': closingInMinutes,
 };
 
 /// 가짜 서버: 받은 요청을 기록하고, 경로별로 응답한다. 체크인 상태도 흉내 낸다.
@@ -146,7 +155,15 @@ class FakeServer {
         return json(204, null);
       case ('GET', '/gyms'):
         final query = req.url.queryParameters['query'];
-        final found = query == null ? gyms : gyms.where((g) => (g['name'] as String).contains(query)).toList();
+        final found = query == null ? [...gyms] : gyms.where((g) => (g['name'] as String).contains(query)).toList();
+        // 서버처럼: 사람 많은 순(같으면 원래 순서 = 가까운 순)
+        if (query == null && req.url.queryParameters['sort'] == 'people') {
+          final order = {for (final (i, g) in gyms.indexed) g['gymId']: i};
+          found.sort((a, b) {
+            final byPeople = (b['checkedInCount'] as int) - (a['checkedInCount'] as int);
+            return byPeople != 0 ? byPeople : order[a['gymId']]! - order[b['gymId']]!;
+          });
+        }
         return json(200, [
           for (final g in found) {...g, if (query != null && req.url.queryParameters['lat'] == null) 'distanceM': null},
         ]);
@@ -287,6 +304,12 @@ class FakeLocation implements LocationService {
 
   @override
   Future<void> openSettings() async => settingsOpened++;
+
+  /// 동네 버튼에 보일 이름
+  String? place = '테스트동';
+
+  @override
+  Future<String?> placeName(LatLng at) async => place;
 }
 
 const here = LatLng(37.5, 127.0);
@@ -313,6 +336,7 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
   ValueNotifier<String?>? lastMessage,
   List<String>? dialed,
   FakeMapPicker? mapPicker,
+  Duration? gymListInterval,
   bool settle = true,
 }) async {
   server ??= FakeServer();
@@ -333,6 +357,7 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
         modePreference: modes ?? MemoryModePreference(),
         pollInterval: null,
         clockTick: null,
+        gymListInterval: gymListInterval,
         dial: (phone) async => dialed?.add(phone),
         pickLocation: (mapPicker ?? FakeMapPicker()).call,
       ),
@@ -349,9 +374,12 @@ Future<(FakeServer, MemoryTokenStore)> pumpApp(
   return (server, store);
 }
 
-/// 둘러보기 화면 앱바의 '로그인'으로 로그인 화면을 연다
+/// 하단 탭 하나
+Finder tab(String label) => find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+
+/// 둘러보기 화면에서 하단 '내 정보' 탭을 눌러 로그인 화면을 연다 (로그인하면 내 정보 탭으로 열린다)
 Future<void> openLogin(WidgetTester tester) async {
-  await tester.tap(find.widgetWithText(TextButton, '로그인'));
+  await tester.tap(tab('내 정보'));
   await tester.pumpAndSettle();
 }
 
@@ -363,17 +391,22 @@ Future<void> login(WidgetTester tester, String email, String password) async {
   await tester.pumpAndSettle();
 }
 
-/// 둘러보기 화면인가 (앱바에 로그인 버튼, 계정 메뉴 없음)
-bool isGuestHome(WidgetTester tester) =>
-    find.text('체육관 찾기').evaluate().isNotEmpty &&
-    find.widgetWithText(TextButton, '로그인').evaluate().isNotEmpty &&
-    find.byTooltip('내 정보').evaluate().isEmpty;
+/// 첫 화면(주변 체육관 탭)이 보이는가
+bool isNearbyHome(WidgetTester tester) =>
+    find.textContaining('지금 칠 수 있는 곳').hitTestable().evaluate().isNotEmpty && tab('주변 체육관').evaluate().isNotEmpty;
 
-/// 앱바의 '내 정보' 화면을 연다 (로그아웃·회원 탈퇴·체육관 승인이 여기에)
+/// 둘러보기(로그인 전) 첫 화면인가: 첫 화면 + 로그인 화면이 아님 + 토큰 없는 화면
+bool isGuestHome(WidgetTester tester) =>
+    isNearbyHome(tester) && find.widgetWithText(FilledButton, '로그인').evaluate().isEmpty;
+
+/// 하단 '내 정보' 탭을 연다 (로그아웃·회원 탈퇴·체육관 승인이 여기에)
 Future<void> openMyInfo(WidgetTester tester) async {
-  await tester.tap(find.byTooltip('내 정보'));
+  await tester.tap(tab('내 정보'));
   await tester.pumpAndSettle();
 }
+
+/// 회원가입 화면의 출생연도
+Future<void> fillBirthYear(WidgetTester tester, [String year = '1998']) => fill(tester, '출생연도', year);
 
 /// 승인 대기 신청 하나 (GET /admin/gyms 한 줄)
 Map<String, dynamic> applicationJson(int id, String name, {String? phone = '031-123-4567'}) => {

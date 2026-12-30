@@ -42,3 +42,20 @@ class SplashScreen extends StatelessWidget {
     );
   }
 }
+
+/// 앱 아이콘과 같은 작은 로고 (노랑 둥근 사각형 + 검은 번개). 첫 화면 상단의 '번개민턴' 앞에 쓴다.
+class BrandMark extends StatelessWidget {
+  const BrandMark({super.key, this.size = 26});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: BrandColors.primary, borderRadius: BorderRadius.circular(size * 0.24)),
+      child: Icon(Icons.bolt, size: size * 0.8, color: BrandColors.dark),
+    );
+  }
+}

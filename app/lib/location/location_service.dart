@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:ui' show Locale;
 
+import 'package:geocoding/geocoding.dart' as geo;
 import 'package:geolocator/geolocator.dart';
 
 class LatLng {
@@ -56,6 +58,23 @@ abstract class LocationService {
   Future<LocationResult> current({bool askPermission = true});
 
   Future<void> openSettings();
+
+  /// 좌표의 동네 이름 (예: '영통구 매탄동'). 모르면 null. 첫 화면 상단 동네 버튼용
+  Future<String?> placeName(LatLng at);
+}
+
+/// 주소 조각에서 동네 이름을 만든다: '구 동'(예: 영통구 매탄동), 동을 모르면 '시 구'(예: 수원시 팔달구).
+/// Android 주소 변환은 한국에서 동을 주지 않는 경우가 많다(도로명 주소만). 같은 이름이 겹치면 한 번만
+String? shortPlaceName({String? city, String? district, String? neighborhood}) {
+  String? clean(String? v) => v == null || v.trim().isEmpty ? null : v.trim();
+  final dong = clean(neighborhood);
+  final parts = <String>[
+    ?(dong == null ? clean(city) : null),
+    ?(clean(district) ?? (dong == null ? null : clean(city))),
+    ?dong,
+  ];
+  if (parts.isEmpty) return null;
+  return parts.toSet().join(' ');
 }
 
 class GeolocatorLocationService implements LocationService {
@@ -125,5 +144,24 @@ class GeolocatorLocationService implements LocationService {
   @override
   Future<void> openSettings() async {
     await Geolocator.openAppSettings();
+  }
+
+  geo.Geocoding? _geocoding;
+
+  /// 휴대폰의 주소 변환(Android Geocoder, 키 필요 없음)으로 동네 이름을 얻는다. 실패하면 null
+  @override
+  Future<String?> placeName(LatLng at) async {
+    try {
+      final marks = await (_geocoding ??= geo.Geocoding(
+        locale: const Locale('ko', 'KR'),
+      )).placemarkFromCoordinates(at.latitude, at.longitude);
+      for (final m in marks) {
+        final name = shortPlaceName(city: m.locality, district: m.subLocality, neighborhood: m.thoroughfare);
+        if (name != null) return name;
+      }
+    } catch (_) {
+      // 네트워크·서비스 문제면 동네 이름 없이 보여 준다
+    }
+    return null;
   }
 }

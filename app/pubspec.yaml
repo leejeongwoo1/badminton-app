@@ -42,6 +42,7 @@ dependencies:
   geolocator: ^14.2.0
   flutter_naver_map: ^1.4.4
   url_launcher: ^6.3.3
+  geocoding: ^5.1.0
 
 dev_dependencies:
   flutter_test:
