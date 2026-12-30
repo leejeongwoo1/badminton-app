@@ -6,6 +6,8 @@ import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.user.dto.MyInfoResponse;
 import io.github.leejeongwoo1.badminton.user.dto.SignupRequest;
 import io.github.leejeongwoo1.badminton.user.dto.SignupResponse;
+import java.time.Clock;
+import java.time.Year;
 import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,6 +21,11 @@ public class UserService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final GamePlayerRepository gamePlayerRepository;
+    private final Clock clock;
+
+    /** 출생연도 허용 범위: 1930년 ~ 올해-10년 (만 10세 미만 가입 불가) */
+    static final int MIN_BIRTH_YEAR = 1930;
+    static final int MIN_AGE = 10;
 
     @Transactional(readOnly = true)
     public MyInfoResponse getMe(Long userId) {
@@ -34,6 +41,10 @@ public class UserService {
         if (BotAccounts.isBotEmail(request.email())) {
             throw new BusinessException(ErrorCode.RESERVED_EMAIL);
         }
+        int maxBirthYear = Year.now(clock).getValue() - MIN_AGE;
+        if (request.birthYear() < MIN_BIRTH_YEAR || request.birthYear() > maxBirthYear) {
+            throw new BusinessException(ErrorCode.INVALID_REQUEST);
+        }
         // 1차 검사: 친절한 에러 메시지를 위해 미리 확인
         if (userRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.DUPLICATE_EMAIL);
@@ -47,7 +58,8 @@ public class UserService {
                 passwordEncoder.encode(request.password()),
                 request.nickname(),
                 request.gender(),
-                request.grade()
+                request.grade(),
+                request.birthYear()
         );
 
         // 2차 방어: 위 검사와 저장 사이에 같은 이메일로 동시에 가입하면 둘 다 1차 검사를 통과할 수 있다.

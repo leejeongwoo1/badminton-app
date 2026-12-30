@@ -43,7 +43,7 @@ public class MatchingTestFixture {
 
     public Long user(Gender gender, Grade grade) {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
-        return userRepository.save(User.create("match-" + suffix + "@test.com", "hash", "매칭" + suffix, gender, grade))
+        return userRepository.save(User.create("match-" + suffix + "@test.com", "hash", "매칭" + suffix, gender, grade, 1995))
                 .getId();
     }
 

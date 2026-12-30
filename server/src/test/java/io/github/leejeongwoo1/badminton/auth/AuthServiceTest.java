@@ -43,7 +43,7 @@ class AuthServiceTest {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         email = "auth-" + suffix + "@test.com";
         userId = userRepository.save(User.create(
-                email, passwordEncoder.encode(PASSWORD), "인증" + suffix, Gender.MALE, Grade.C)).getId();
+                email, passwordEncoder.encode(PASSWORD), "인증" + suffix, Gender.MALE, Grade.C, 1995)).getId();
     }
 
     @Test

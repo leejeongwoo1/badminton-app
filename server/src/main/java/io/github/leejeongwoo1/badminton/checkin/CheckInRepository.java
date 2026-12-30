@@ -1,6 +1,7 @@
 package io.github.leejeongwoo1.badminton.checkin;
 
 import io.github.leejeongwoo1.badminton.gym.GymCount;
+import io.github.leejeongwoo1.badminton.gym.GymMemberProfile;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -103,4 +104,12 @@ public interface CheckInRepository extends JpaRepository<CheckIn, Long> {
             from CheckIn c where c.gymId in :gymIds and c.checkedOutAt is null group by c.gymId
             """)
     List<GymCount> countActiveByGymIds(@Param("gymIds") Collection<Long> gymIds);
+
+    /** 체육관별 지금 체크인한 사람의 급수·출생연도 (체육관 카드의 인원·주 급수·주 연령대) */
+    @Query("""
+            select new io.github.leejeongwoo1.badminton.gym.GymMemberProfile(c.gymId, u.grade, u.birthYear)
+            from CheckIn c join User u on u.id = c.userId
+            where c.gymId in :gymIds and c.checkedOutAt is null
+            """)
+    List<GymMemberProfile> findActiveMemberProfiles(@Param("gymIds") Collection<Long> gymIds);
 }

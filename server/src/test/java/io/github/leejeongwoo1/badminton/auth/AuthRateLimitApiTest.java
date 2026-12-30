@@ -49,7 +49,7 @@ class AuthRateLimitApiTest {
     String signupBody(String email) {
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         return "{\"email\":\"" + email + "\",\"password\":\"password123\",\"nickname\":\"rl" + suffix
-                + "\",\"gender\":\"MALE\",\"grade\":\"C\"}";
+                + "\",\"gender\":\"MALE\",\"grade\":\"C\",\"birthYear\":1995}";
     }
 
     String loginBody(String email, String password) {

@@ -22,9 +22,11 @@ import java.math.RoundingMode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.Year;
 import java.time.format.DateTimeFormatter;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -34,7 +36,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 체육관 조회 (주변 목록, 이름 검색, 현황). 읽기만 한다. 승인된 체육관만 나온다. */
+/** 체육관 조회 (주변 목록, 이름 검색, 현황). 읽기만 한다. 승인된 체육관만 나온다 (주변 목록은 지금 운영 중인 곳만). */
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
@@ -53,10 +55,14 @@ public class GymQueryService {
     private final GameRepository gameRepository;
     private final GamePlayerRepository gamePlayerRepository;
     private final UserRepository userRepository;
+    private final GymCrowdStats crowdStats;
     private final Clock clock;
 
-    /** 내 위치에서 radiusKm 안의 체육관, 가까운 순 (최대 50개) */
-    public List<GymSummaryResponse> findNearby(double lat, double lng, double radiusKm) {
+    /**
+     * 내 위치에서 radiusKm 안의, 지금 운영 중인 체육관 (최대 50개).
+     * 정렬: DISTANCE = 가까운 순, PEOPLE = 체크인 인원 많은 순(같으면 가까운 순)
+     */
+    public List<GymSummaryResponse> findNearby(double lat, double lng, double radiusKm, GymSort sort) {
         double radiusM = radiusKm * 1000;
         // 1) 위도·경도 사각형으로 DB에서 먼저 거른다 (경도 1도의 거리는 위도에 따라 줄어든다)
         double dLat = radiusM / METERS_PER_DEGREE_LAT;
@@ -65,20 +71,26 @@ public class GymQueryService {
                 decimal(lat - dLat), decimal(lat + dLat), decimal(lng - dLng), decimal(lng + dLng),
                 GymApprovalStatus.APPROVED);
 
-        // 2) 실제 거리로 원 안만 남기고 가까운 순으로
-        record WithDistance(Gym gym, double distanceM) {
+        // 2) 실제 거리로 원 안이면서 지금 운영 중인 곳만
+        LocalTime now = LocalTime.now(clock);
+        Map<Gym, Integer> distances = new HashMap<>();
+        for (Gym g : candidates) {
+            double meters = GeoDistance.meters(lat, lng, g.getLatitude().doubleValue(), g.getLongitude().doubleValue());
+            if (meters <= radiusM && OperatingHours.isOpen(g.getOpenTime(), g.getCloseTime(), now)) {
+                distances.put(g, (int) Math.round(meters));
+            }
         }
-        List<WithDistance> nearby = candidates.stream()
-                .map(g -> new WithDistance(g, GeoDistance.meters(
-                        lat, lng, g.getLatitude().doubleValue(), g.getLongitude().doubleValue())))
-                .filter(w -> w.distanceM() <= radiusM)
-                .sorted(Comparator.comparingDouble(WithDistance::distanceM))
+
+        // 3) 인원 정렬은 인원을 알아야 해서 모두 요약한 뒤 정렬하고 자른다 (반경 20km 안이라 많지 않다)
+        Comparator<GymSummaryResponse> byDistance = Comparator.comparing(GymSummaryResponse::distanceM)
+                .thenComparing(GymSummaryResponse::gymId);
+        Comparator<GymSummaryResponse> order = sort == GymSort.PEOPLE
+                ? Comparator.comparingLong(GymSummaryResponse::checkedInCount).reversed().thenComparing(byDistance)
+                : byDistance;
+        return summarize(List.copyOf(distances.keySet()), distances::get).stream()
+                .sorted(order)
                 .limit(MAX_RESULTS)
                 .toList();
-
-        Map<Gym, Integer> distances = nearby.stream()
-                .collect(Collectors.toMap(WithDistance::gym, w -> (int) Math.round(w.distanceM())));
-        return summarize(nearby.stream().map(WithDistance::gym).toList(), distances::get);
     }
 
     /** 이름 검색 (위치 권한이 없는 사용자용). 이름 순, 최대 50개. 내 위치를 주면 거리도 채운다. */
@@ -168,16 +180,30 @@ public class GymQueryService {
         }
         List<Long> ids = gyms.stream().map(Gym::getId).toList();
         Map<Long, Long> courtCounts = count(courtRepository.countByGymIds(ids));
-        Map<Long, Long> checkedInCounts = count(checkInRepository.countActiveByGymIds(ids));
+        Map<Long, List<GymMemberProfile>> members = checkInRepository.findActiveMemberProfiles(ids).stream()
+                .collect(Collectors.groupingBy(GymMemberProfile::gymId));
         LocalTime now = LocalTime.now(clock);
+        int currentYear = Year.now(clock).getValue();
         return gyms.stream()
-                .map(g -> new GymSummaryResponse(
-                        g.getId(), g.getName(), g.getAddress(), g.getLatitude(), g.getLongitude(),
-                        distanceM.apply(g),
-                        g.getOpenTime().format(HH_MM), g.getCloseTime().format(HH_MM),
-                        OperatingHours.isOpen(g.getOpenTime(), g.getCloseTime(), now),
-                        courtCounts.getOrDefault(g.getId(), 0L),
-                        checkedInCounts.getOrDefault(g.getId(), 0L)))
+                .map(g -> {
+                    List<GymMemberProfile> people = members.getOrDefault(g.getId(), List.of());
+                    long courts = courtCounts.getOrDefault(g.getId(), 0L);
+                    Integer distance = distanceM.apply(g);
+                    return new GymSummaryResponse(
+                            g.getId(), g.getName(), g.getAddress(), g.getLatitude(), g.getLongitude(),
+                            distance,
+                            g.getOpenTime().format(HH_MM), g.getCloseTime().format(HH_MM),
+                            OperatingHours.isOpen(g.getOpenTime(), g.getCloseTime(), now),
+                            courts,
+                            people.size(),
+                            distance == null ? null
+                                    : BigDecimal.valueOf(distance).divide(BigDecimal.valueOf(1000), 1, RoundingMode.HALF_UP),
+                            crowdStats.congestion(people.size(), courts),
+                            GymCrowdStats.mainGrade(people.stream().map(GymMemberProfile::grade).toList()),
+                            GymCrowdStats.mainAgeGroup(
+                                    people.stream().map(GymMemberProfile::birthYear).toList(), currentYear),
+                            GymCrowdStats.closingInMinutes(g.getOpenTime(), g.getCloseTime(), now));
+                })
                 .toList();
     }
 

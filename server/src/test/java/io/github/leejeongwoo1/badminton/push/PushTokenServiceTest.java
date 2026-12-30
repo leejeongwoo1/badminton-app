@@ -39,7 +39,7 @@ class PushTokenServiceTest {
 
     Long save(String email) {
         return userRepository.save(User.create(email, passwordEncoder.encode("password123"),
-                "푸시" + UUID.randomUUID().toString().substring(0, 8), Gender.MALE, Grade.C)).getId();
+                "푸시" + UUID.randomUUID().toString().substring(0, 8), Gender.MALE, Grade.C, 1995)).getId();
     }
 
     String tokenOf(Long userId) {

@@ -23,4 +23,13 @@ public final class OperatingHours {
         }
         return !now.isBefore(open) || now.isBefore(close);
     }
+
+    /** 지금 운영 중이면 종료까지 남은 분(올림, 자정 넘김 지원), 운영 시간 밖이거나 24시간 운영이면 null */
+    public static Integer minutesUntilClose(LocalTime open, LocalTime close, LocalTime now) {
+        if (open.equals(close) || !isOpen(open, close, now)) {
+            return null;
+        }
+        long seconds = Math.floorMod(close.toSecondOfDay() - now.toSecondOfDay(), 24 * 60 * 60);
+        return (int) ((seconds + 59) / 60);
+    }
 }

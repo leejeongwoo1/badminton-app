@@ -39,14 +39,15 @@
 ```json
 // request
 { "email": "a@b.com", "password": "****", "nickname": "정우",
-  "gender": "MALE", "grade": "C" }
+  "gender": "MALE", "grade": "C", "birthYear": 1998 }
 // 201 response
 { "userId": 1, "nickname": "정우", "grade": "C", "mmr": 1200 }
 ```
 
 - `grade`: `BEGINNER | D | C | B | A` — **가입 시 1회, 수정 불가**
 - `mmr` 초기값 = 급수별 기준값 (예: 초심 800 / D 1000 / C 1200 / B 1400 / A 1600)
-- 에러: `400 RESERVED_EMAIL`(개발용 봇 도메인 `@bot.local`), `409 DUPLICATE_EMAIL`, `409 DUPLICATE_NICKNAME`, `429 TOO_MANY_REQUESTS`
+- `birthYear`: 출생연도 **필수**, 1930 ~ (올해 - 10). 생년월일 전체는 받지 않는다. 체육관 카드의 '주 연령대'에만 쓰고 다른 사람에게 개인별로 보이지 않음. 탈퇴하면 지운다. 기존 회원(이 필드가 생기기 전 가입)은 값이 없음
+- 에러: `400 INVALID_REQUEST`(`birthYear` 없음·범위 밖 등), `400 RESERVED_EMAIL`(개발용 봇 도메인 `@bot.local`), `409 DUPLICATE_EMAIL`, `409 DUPLICATE_NICKNAME`, `429 TOO_MANY_REQUESTS`
 - 횟수 제한: **같은 IP에서 1시간에 20번** (체육관에서는 여럿이 같은 와이파이를 쓰므로 넉넉하게)
 
 ### 인증 방식 ✅ 구현됨
@@ -135,23 +136,32 @@
 > **승인된(`APPROVED`) 체육관만** 나온다. 승인 대기·반려된 체육관은 목록·검색에 없고 상세·현황·체크인은 `404 GYM_NOT_FOUND` (신청자는 `GET /users/me/gyms`에서 상태 확인).
 > **토큰 없이도 된다** (로그인 전 둘러보기). 토큰 없이 부르면 IP당 1분에 120번까지(세 API 합산, 넘으면 `429 TOO_MANY_REQUESTS`), 토큰이 있으면 제한 없음. 체육관 등록(`POST /gyms`)·체크인은 토큰 필요.
 
-### `GET /gyms?lat={lat}&lng={lng}&radiusKm=5` 주변 체육관 목록 ✅ 구현됨
+### `GET /gyms?lat={lat}&lng={lng}&radiusKm=5&sort=distance` 주변 체육관 목록 ✅ 구현됨
 
 ```json
 [{ "gymId": 3, "name": "OO체육관", "address": "경기도 용인시 기흥구",
-   "latitude": 37.2410, "longitude": 127.0800, "distanceM": 420,
+   "latitude": 37.2410, "longitude": 127.0800, "distanceM": 820, "distanceKm": 0.8,
    "openTime": "06:00", "closeTime": "22:00", "isOpenNow": true,
-   "courtCount": 6, "checkedInCount": 14 }]
+   "courtCount": 6, "checkedInCount": 48,
+   "congestion": "NORMAL", "mainGrade": "C", "mainAgeGroup": "20대 후반",
+   "closingInMinutes": null }]
 ```
 
-- 가까운 순, 최대 50개. `radiusKm` 기본 5, 0 초과 20 이하
-- `latitude`·`longitude`는 지도 핀 표시용, `checkedInCount` = 지금 체크인한 인원
-- 에러: `lat`·`lng` 중 하나만 있음, 범위 밖, `radiusKm` 범위 밖 → `400 INVALID_REQUEST`
+- **지금 운영 중인 체육관만** (운영 시간 외는 빠짐, 서울 시각 기준). 최대 50개. `radiusKm` 기본 5, 0 초과 20 이하
+- `sort`: `distance`(기본, 가까운 순) | `people`(체크인 인원 많은 순, 같으면 가까운 순). 다른 값은 `400 INVALID_REQUEST`
+- `latitude`·`longitude`는 지도 핀 표시용, `checkedInCount` = 지금 체크인한 인원(카드의 '현재 인원')
+- `distanceKm` = 거리(km, 소수 1자리 반올림). `distanceM`도 그대로 준다
+- `congestion` = 혼잡도, 코트 1면당 체크인 인원으로: **6명 미만 `QUIET`, 6~10명 `NORMAL`, 10명 초과 `BUSY`** (기준값은 서버 설정 `gym.congestion.*`). 코트가 0면이면 사람이 있으면 `BUSY`
+- `mainGrade` = 체크인한 사람 중 가장 많은 가입 급수(같으면 높은 급수). 아무도 없으면 `null`
+- `mainAgeGroup` = 체크인한 사람 중 가장 많은 연령 구간(예: `"20대 후반"`, 같으면 어린 구간). 나이 = 올해 - 출생연도, 끝자리 0~3 초반 / 4~6 중반 / 7~9 후반. **출생연도를 아는 체크인 인원이 10명 이상일 때만**, 아니면 `null` (개인정보 보호)
+- `closingInMinutes` = 종료까지 60분 이내면 남은 분(1~60, 올림), 아니면 `null`. 24시간 체육관은 항상 `null`
+- 에러: `lat`·`lng` 중 하나만 있음, 범위 밖, `radiusKm` 범위 밖, 모르는 `sort` → `400 INVALID_REQUEST`
 
 ### `GET /gyms?query={검색어}` 체육관 이름 검색 ✅ 구현됨
 
 - 위치 권한이 없는 사용자용. 이름에 검색어가 들어간 체육관(대소문자 무시), 이름 순, 최대 50개
-- 응답 모양은 주변 목록과 같고 `distanceM`은 `null`. `lat`·`lng`를 같이 보내면 거리를 채운다(반경 제한 없음)
+- 응답 모양은 주변 목록과 같고 `distanceM`·`distanceKm`은 `null`. `lat`·`lng`를 같이 보내면 거리를 채운다(반경 제한 없음)
+- 주변 목록과 달리 **운영 시간 외 체육관도 나온다**(`isOpenNow`로 구분). `sort`는 무시(이름 순)
 - 검색어는 앞뒤 공백 제거 후 1~50자, 아니면 `400 INVALID_REQUEST`. `query`가 있으면 `radiusKm`는 무시
 
 ### `GET /gyms/{gymId}/status` 체육관 현황 ✅ 구현됨

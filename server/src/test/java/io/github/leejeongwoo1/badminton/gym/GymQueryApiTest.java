@@ -25,10 +25,13 @@ import io.github.leejeongwoo1.badminton.queue.QueueEntry;
 import io.github.leejeongwoo1.badminton.queue.QueueEntryRepository;
 import io.github.leejeongwoo1.badminton.user.Gender;
 import io.github.leejeongwoo1.badminton.user.Grade;
+import io.github.leejeongwoo1.badminton.user.User;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalTime;
+import java.time.Year;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -252,5 +255,121 @@ class GymQueryApiTest {
         mockMvc.perform(authed(get("/api/v1/gyms/999999999/status")))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("GYM_NOT_FOUND"));
+    }
+
+    // --- 첫 화면 카드 값 (혼잡도·주 급수·주 연령대·종료 임박), 운영 시간 외 제외, 정렬 ---
+
+    @Autowired Clock clock;
+
+    /** 출생연도를 정해 가입하고 그 체육관에 체크인 */
+    void checkInMember(Gym gym, Grade grade, Integer birthYear) {
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        Long userId = userRepository.save(User.create("card-" + suffix + "@test.com", "hash", "카드" + suffix,
+                Gender.MALE, grade, birthYear)).getId();
+        checkInRepository.save(CheckIn.create(userId, gym.getId(), Instant.now()));
+    }
+
+    MockHttpServletRequestBuilder nearby() {
+        return get("/api/v1/gyms").param("lat", String.valueOf(centerLat)).param("lng", String.valueOf(centerLng));
+    }
+
+    @Test
+    void 주변_목록은_지금_운영_중인_체육관만_나오고_검색에는_닫힌_곳도_나온다() throws Exception {
+        LocalTime now = LocalTime.now(clock);
+        Gym open = gymNorthOf(0, "운영중" + nameTag, 2, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        Gym closed = gymNorthOf(500, "닫힘" + nameTag, 2, now.plusHours(2), now.plusHours(3));
+
+        mockMvc.perform(nearby())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].gymId").value(open.getId()));
+
+        mockMvc.perform(get("/api/v1/gyms").param("query", "닫힘" + nameTag))
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].gymId").value(closed.getId()))
+                .andExpect(jsonPath("$[0].isOpenNow").value(false));
+    }
+
+    @Test
+    void 사람_많은_순으로_정렬하고_같으면_가까운_순() throws Exception {
+        Gym near = gymNorthOf(0, "가까움" + nameTag, 2, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        Gym crowded = gymNorthOf(2000, "붐빔" + nameTag, 2, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        Gym tie = gymNorthOf(1000, "동률" + nameTag, 2, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        for (int i = 0; i < 3; i++) {
+            checkInMember(crowded, Grade.C, 1995);
+        }
+        checkInMember(near, Grade.C, 1995);
+        checkInMember(tie, Grade.C, 1995);
+
+        mockMvc.perform(nearby().param("sort", "people"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].gymId").value(crowded.getId()))
+                .andExpect(jsonPath("$[1].gymId").value(near.getId()))
+                .andExpect(jsonPath("$[2].gymId").value(tie.getId()));
+
+        mockMvc.perform(nearby().param("sort", "distance"))
+                .andExpect(jsonPath("$[0].gymId").value(near.getId()))
+                .andExpect(jsonPath("$[1].gymId").value(tie.getId()))
+                .andExpect(jsonPath("$[2].gymId").value(crowded.getId()));
+
+        mockMvc.perform(nearby().param("sort", "rating"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_REQUEST"));
+    }
+
+    @Test
+    void 카드에_거리_km_혼잡도_주_급수_주_연령대가_나온다_토큰_없이도() throws Exception {
+        int year = Year.now(clock).getValue();
+        // 코트 1면에 12명 → BUSY. 급수 C 7명·B 5명 → C. 28세 6명·33세 4명·출생연도 모름 2명 → 20대 후반
+        Gym gym = gymNorthOf(1260, "카드" + nameTag, 1, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        for (int i = 0; i < 6; i++) {
+            checkInMember(gym, Grade.C, year - 28);
+        }
+        checkInMember(gym, Grade.C, year - 33);
+        for (int i = 0; i < 3; i++) {
+            checkInMember(gym, Grade.B, year - 33);
+        }
+        checkInMember(gym, Grade.B, null);
+        checkInMember(gym, Grade.B, null);
+
+        mockMvc.perform(nearby())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].gymId").value(gym.getId()))
+                .andExpect(jsonPath("$[0].distanceKm").value(1.3))
+                .andExpect(jsonPath("$[0].checkedInCount").value(12))
+                .andExpect(jsonPath("$[0].congestion").value("BUSY"))
+                .andExpect(jsonPath("$[0].mainGrade").value("C"))
+                .andExpect(jsonPath("$[0].mainAgeGroup").value("20대 후반"))
+                .andExpect(jsonPath("$[0].closingInMinutes").isEmpty());
+    }
+
+    @Test
+    void 출생연도를_아는_인원이_10명_미만이면_주_연령대는_null_아무도_없으면_주_급수도_null() throws Exception {
+        Gym few = gymNorthOf(0, "소수" + nameTag, 2, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        Gym empty = gymNorthOf(500, "빈곳" + nameTag, 2, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        for (int i = 0; i < 9; i++) {
+            checkInMember(few, Grade.D, 1990);
+        }
+        checkInMember(few, Grade.D, null);   // 10명이지만 출생연도를 아는 사람은 9명
+
+        mockMvc.perform(nearby())
+                .andExpect(jsonPath("$[0].gymId").value(few.getId()))
+                .andExpect(jsonPath("$[0].congestion").value("QUIET"))
+                .andExpect(jsonPath("$[0].mainGrade").value("D"))
+                .andExpect(jsonPath("$[0].mainAgeGroup").isEmpty())
+                .andExpect(jsonPath("$[1].gymId").value(empty.getId()))
+                .andExpect(jsonPath("$[1].checkedInCount").value(0))
+                .andExpect(jsonPath("$[1].congestion").value("QUIET"))
+                .andExpect(jsonPath("$[1].mainGrade").isEmpty());
+    }
+
+    @Test
+    void 종료_1시간_이내면_남은_분이_나온다() throws Exception {
+        LocalTime now = LocalTime.now(clock);
+        Gym gym = gymNorthOf(0, "곧종료" + nameTag, 2, now.minusHours(2), now.plusMinutes(30));
+
+        mockMvc.perform(nearby())
+                .andExpect(jsonPath("$[0].gymId").value(gym.getId()))
+                .andExpect(jsonPath("$[0].closingInMinutes", allOf(greaterThanOrEqualTo(29), lessThanOrEqualTo(31))));
     }
 }

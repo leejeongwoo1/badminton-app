@@ -35,7 +35,7 @@ class GymServiceTest {
     @BeforeEach
     void setUp() {
         User user = userRepository.save(
-                User.create("gym-test@test.com", "hash", "체육관테스터", Gender.MALE, Grade.C));
+                User.create("gym-test@test.com", "hash", "체육관테스터", Gender.MALE, Grade.C, 1995));
         userId = user.getId();
     }
 
