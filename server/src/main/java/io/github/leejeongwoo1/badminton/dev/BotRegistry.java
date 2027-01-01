@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
 @Component
 class BotRegistry {
 
-    record Settings(Set<GameMode> modes, BotScoreMode scoreMode) {
+    record Settings(Set<GameMode> modes, BotResultMode resultMode) {
     }
 
     private final Map<Long, Settings> settings = new ConcurrentHashMap<>();
@@ -29,7 +29,7 @@ class BotRegistry {
     }
 
     Settings get(Long userId, Gender gender) {
-        return settings.getOrDefault(userId, new Settings(modesFor(gender), BotScoreMode.AGREE));
+        return settings.getOrDefault(userId, new Settings(modesFor(gender), BotResultMode.AGREE));
     }
 
     static Set<GameMode> modesFor(Gender gender) {

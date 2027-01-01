@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.IdClass;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -34,6 +35,12 @@ public class GamePlayer {
 
     private Integer mmrBefore;   // 결과 확정 때 채움
     private Integer mmrAfter;
+
+    /** 이 참가자가 고른 우리 팀 결과 (안 골랐으면 null) */
+    @Enumerated(EnumType.STRING)
+    private GameResult reportedResult;
+
+    private Instant reportedAt;
 
     public static GamePlayer create(Long gameId, Long userId, Team team) {
         GamePlayer player = new GamePlayer();

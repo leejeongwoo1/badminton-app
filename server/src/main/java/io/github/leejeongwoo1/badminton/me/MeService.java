@@ -27,12 +27,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class MeService {
 
     /** 이 상태일 때는 "내 게임"이 있다 (가장 최근에 매칭된 대기열 항목의 게임) */
-    private static final Set<CheckInStatus> IN_GAME = EnumSet.of(
-            CheckInStatus.MATCHED, CheckInStatus.PLAYING, CheckInStatus.AWAITING_RESULT);
+    private static final Set<CheckInStatus> IN_GAME = EnumSet.of(CheckInStatus.MATCHED, CheckInStatus.PLAYING);
 
     /** 끝난 게임 (lastGame 후보). 해체·폐기(CANCELLED)는 기록이 없으므로 뺀다 */
-    private static final Set<GameStatus> ENDED = EnumSet.of(
-            GameStatus.COLLECTING_SCORES, GameStatus.DISPUTED, GameStatus.CONFIRMED, GameStatus.VOIDED);
+    private static final Set<GameStatus> ENDED = EnumSet.of(GameStatus.ENDED, GameStatus.CONFIRMED, GameStatus.VOIDED);
 
     private final CheckInRepository checkInRepository;
     private final GymRepository gymRepository;
@@ -63,7 +61,10 @@ public class MeService {
                     .map(q -> gameQueryService.getSummary(q.getGameId()))
                     .orElse(null);
         }
-        Long pendingResultGameId = status == CheckInStatus.AWAITING_RESULT && game != null ? game.gameId() : null;
+        // 게임이 끝나면 바로 휴식이 되므로, 고를 승패가 남은 게임은 상태와 상관없이 따로 찾는다 (결과 팝업용)
+        Long pendingResultGameId = gameRepository
+                .findPendingResultGameIds(userId, checkIn.getCheckedInAt(), PageRequest.of(0, 1)).stream()
+                .findFirst().orElse(null);
 
         MeCurrentResponse.LastGame lastGame = gameRepository
                 .findRecentByPlayer(userId, checkIn.getCheckedInAt(), ENDED, PageRequest.of(0, 1)).stream()

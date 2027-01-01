@@ -109,8 +109,7 @@ class AuthorizationApiTest {
                 Arguments.of("DELETE /queue/current", delete("/api/v1/queue/current")),
                 Arguments.of("GET /games/{id}", get("/api/v1/games/1")),
                 Arguments.of("POST /games/{id}/no-shows", post("/api/v1/games/1/no-shows").contentType(MediaType.APPLICATION_JSON).content("{\"userIds\":[1]}")),
-                Arguments.of("POST /games/{id}/scores", post("/api/v1/games/1/scores").contentType(MediaType.APPLICATION_JSON).content("{\"teamAScore\":21,\"teamBScore\":10}")),
-                Arguments.of("PUT /games/{id}/scores/me", put("/api/v1/games/1/scores/me").contentType(MediaType.APPLICATION_JSON).content("{\"teamAScore\":21,\"teamBScore\":10}")));
+                Arguments.of("POST /games/{id}/result", post("/api/v1/games/1/result").contentType(MediaType.APPLICATION_JSON).content("{\"result\":\"WIN\"}")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -188,24 +187,17 @@ class AuthorizationApiTest {
     }
 
     @Test
-    void 참가자가_아니면_점수_제출_403() throws Exception {
-        mockMvc.perform(post("/api/v1/games/{id}/scores", gameId).header("Authorization", outsider)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"teamAScore\":21,\"teamBScore\":10}"))
+    void 참가자가_아니면_승패_제출_403_게임은_그대로() throws Exception {
+        mockMvc.perform(post("/api/v1/games/{id}/result", gameId).header("Authorization", outsider)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"result\":\"WIN\"}"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("NOT_PARTICIPANT"));
-    }
 
-    @Test
-    void 참가자가_아니면_점수_수정_403() throws Exception {
-        // 참가자 한 명이 먼저 내서 결과 입력 중인 게임
-        mockMvc.perform(post("/api/v1/games/{id}/scores", gameId).header("Authorization", bearer(players.get(0)))
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"teamAScore\":21,\"teamBScore\":10}"))
-                .andExpect(status().is2xxSuccessful());
-
-        mockMvc.perform(put("/api/v1/games/{id}/scores/me", gameId).header("Authorization", outsider)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"teamAScore\":10,\"teamBScore\":21}"))
-                .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.code").value("NOT_PARTICIPANT"));
+        // 참가자는 된다 (게임의 첫 제출 = 게임 끝)
+        mockMvc.perform(post("/api/v1/games/{id}/result", gameId).header("Authorization", bearer(players.get(0)))
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"result\":\"WIN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ENDED"));
     }
 
     @Test

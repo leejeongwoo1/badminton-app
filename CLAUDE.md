@@ -37,7 +37,7 @@ docker compose up -d     # 로컬 DB
 
 - `docs/배포.md` — 운영 서버 구성, 비밀 값 목록, 배포·로그·되돌리기 명령
 - `docs/API 명세.md` — **API를 바꾸거나 구현하면 같은 PR에서 반드시 업데이트** (구현된 항목에 ✅ 표시)
-- `docs/diagram/*.drawio` — 유스케이스, 플로우차트(체육관 등록/체크인/매칭), 상태 다이어그램(사용자/게임/코트), ERD, 시퀀스(매칭/점수/스케줄러)
+- `docs/diagram/*.drawio` — 유스케이스, 플로우차트(체육관 등록/체크인/매칭), 상태 다이어그램(사용자/게임/코트), ERD, 시퀀스(매칭/결과/스케줄러)
 - `docs/시나리오.docx` — 초기 문제 정의
 
 ## 확정된 도메인 규칙 (바꾸려면 정우에게 먼저 확인)
@@ -53,10 +53,9 @@ docker compose up -d     # 로컬 DB
 - **매칭**: 매칭되면 코트 대기 → **빈 코트가 배정되는 순간 바로 게임 시작**(시작 버튼·수락 단계 없음).
 - **매칭 알고리즘**: 가장 오래 기다린 사람(기준)을 반드시 포함, 나머지 3명은 같은 모드를 고른 사람 중 기준과 MMR이 가장 가까운 사람(같으면 먼저 온 사람). 4명 MMR 차이 허용 = 처음 200, 기준 대기 2분마다 +100, 10분 이상이면 제한 없음. 기준으로 못 만들면 다음 사람을 기준으로. 팀은 MMR 합 차이 최소. 코트 대기 중 한 명이 나가면 게임 해체, 나머지는 원래 순번으로 다시 대기.
 - **불참**: 게임 시작 후 **3~10분** 사이에만 신고 가능 → 게임 폐기(CANCELLED), 코트 반납, 불참자는 휴식, 나머지는 원래 대기 순번 유지하고 다시 매칭 대기.
-- **게임 결과 (승패만, 점수는 저장하지 않음)** 🔄 *2027-01-01 변경 확정, 구현 전 — `docs/매칭 시스템.md`*: 한 명이 "게임 끝"을 누르면 게임 종료(코트 반납, 다음 대기 팀에 코트 배정) + 4명 모두에게 결과 팝업. 각자 이겼어요/졌어요 중 하나를 1회 고르고, 확인을 기다리지 않고 바로 매칭 1(휴식)로 돌아간다. 고른 결과를 팀 기준으로 바꿔 **제출한 사람이 모두 같을 때만** MMR 반영(1명만 제출해도 반영), 하나라도 다르거나 0건이면 MMR 반영 안 함. 집계 마감 시점은 미정(초안: 4명 다 고르거나 게임 끝 후 10분).
+- **게임 결과 (승패만, 점수는 저장하지 않음, `docs/매칭 시스템.md`)**: "게임 끝" 버튼은 결과 시트만 열고, **이겼어요/졌어요를 처음 고르는 순간 게임 종료**(`POST /games/{id}/result`: 게임 `ENDED`, 코트 반납, 다음 대기 팀에 코트 배정, **4명 모두 바로 휴식**, 나머지 3명에게 `GAME_ENDED` 푸시 → 결과 시트). "아직 안 끝났어요"는 그냥 닫기. 각자 1회, 수정 없음. 고른 결과를 팀 기준으로 바꿔 **제출한 사람이 모두 같을 때만** 확정(`CONFIRMED`, 1명만 내도) + MMR, 다르거나 0건이면 `VOIDED`. 판정은 4명이 다 고르면 즉시, 아니면 게임 끝 후 `game.result.collect-window`(초안 10분, 마감 시점은 아직 미정). 기존 점수 데이터는 V11에서 `winner_team`으로 옮기고 삭제.
 - **MMR 계산**: Elo, K=32, 승패만(점수는 저장하지 않음). 두 팀 평균 MMR로 계산해 같은 팀은 같은 변화량, 두 팀 합은 0.
-- **불일치(DISPUTED)**: 🔄 없앰(다르면 그냥 MMR 미반영, 수정·재판정 없음). 점수 입력·수정(PUT)·`RESULT_CLOSED`도 없어진다.
-- **다음 게임**: 🔄 결과(이겼어요/졌어요)를 고르면 바로 다시 매칭 가능(점수 제출·10분 대기 없음). "계속 매칭" 기능 없음(매칭 1로 돌아가서 매칭 시작을 다시 누름).
+- **다음 게임**: 게임이 끝나면 결과를 고르기 전이라도 바로 다시 매칭 가능(결과 입력 중 상태 없음, 안 고른 결과는 `/me/current`의 `pendingResultGameId`로 나중에 고름). "계속 매칭" 기능 없음(매칭 1로 돌아가서 매칭 시작을 다시 누름).
 - **방치된 게임**: "게임 끝" 없이 시작 후 40분 초과, 또는 4명 모두 체크아웃 → 무효, 코트 반납.
 - **인증**: access 토큰(JWT) 30분 / refresh 토큰 14일, refresh는 DB에 해시로 저장하고 재발급마다 교체(1회용). **한 계정 = 한 기기**(새 로그인 시 이전 refresh 무효). 로그아웃 = refresh 폐기.
 - **회원 탈퇴**: **익명화**(이메일·닉네임·비밀번호 `NULL` + `deleted_at`, V6 CHECK 제약으로 보장). 게임·결과·체크인 기록은 남고 다른 사람에게 "탈퇴한 사용자"로 보임. **체크인 중이면 거부**, **비밀번호 다시 입력**. 같은 이메일로 재가입 가능. 탈퇴한 사용자의 access 토큰은 `ActiveUserTokenValidator`가 요청마다 401. 앱(`DELETE /users/me`) + 웹 페이지(`/account/delete`, 스토어 요건).
@@ -67,8 +66,8 @@ docker compose up -d     # 로컬 DB
 
 ## 상태 (DB 값 = 상태 다이어그램)
 
-- `check_ins.status`(사용자): RESTING / QUEUED / MATCHED / PLAYING / AWAITING_RESULT / CHECKED_OUT
-- `games.status`: WAITING_COURT / IN_PROGRESS / COLLECTING_SCORES / DISPUTED / CONFIRMED / VOIDED / CANCELLED
+- `check_ins.status`(사용자): RESTING / QUEUED / MATCHED / PLAYING / CHECKED_OUT (V11에서 AWAITING_RESULT 없앰)
+- `games.status`: WAITING_COURT / IN_PROGRESS / ENDED(게임 끝, 승패 모으는 중) / CONFIRMED / VOIDED / CANCELLED (V11에서 COLLECTING_SCORES·DISPUTED 없앰)
 - `courts.status`: AVAILABLE / IN_USE (게임 상태에 따라 서버만 바꿈)
 - `gyms.status`: PENDING / APPROVED / REJECTED (ADMIN 승인·반려, V7. 기존 체육관은 APPROVED)
 - `users.role`: USER / ADMIN (DB에서만 바꿈)
@@ -79,7 +78,7 @@ docker compose up -d     # 로컬 DB
 - 패키지: 기능별 `io.github.leejeongwoo1.badminton.{user,gym,checkin,...}`, 공통은 `global/{config,error}`. 각 기능은 Entity / Repository / Service / Controller / `dto/`(record).
 - 엔티티: `@NoArgsConstructor(access = PROTECTED)` + `static create(...)` 생성 메서드. setter 없음. enum은 `@Enumerated(STRING)`. 시각은 `Instant`(DB `TIMESTAMPTZ`), 현지 시각이 필요하면 주입받은 `Clock`(Asia/Seoul) 사용.
 - 컬럼 이름 자동 변환이 어긋나는 경우(`authRadiusM` 등)는 `@Column(name=...)` 명시. `ddl-auto=validate`라 어긋나면 서버 시작 시 실패한다.
-- **잠금 순서는 항상 체육관 → 게임**: 매칭·코트 배정·게임 해체·코트 반납(첫 점수 제출, 불참 신고, 40분 방치)은 `GymRepository.lockById`(SELECT FOR UPDATE)로 체육관을 먼저 잠그고 실행. 점수 수정·확정은 `GameRepository.lockById`로 게임만 잠금. 코트를 반납하면 `MatchingRequestedEvent` 발행.
+- **잠금 순서는 항상 체육관 → 게임**: 매칭·코트 배정·게임 해체·코트 반납(처음 고른 승패, 불참 신고, 40분 방치)은 `GymRepository.lockById`(SELECT FOR UPDATE)로 체육관을 먼저 잠그고 실행. 승패 집계 마감은 `GameRepository.lockById`로 게임만 잠금. 코트를 반납하면 `MatchingRequestedEvent` 발행.
 - **푸시**: 상태를 바꾸는 트랜잭션 안에서 `PushEvent`를 발행 → `PushNotifier`가 커밋 후 비동기 발송. 테스트는 `@RecordApplicationEvents`로 발행을 확인.
 - **상태 변경은 항상 조건부 UPDATE**: `UPDATE ... SET status = :next WHERE id = :id AND status IN (:allowed)` → 바뀐 행 0개면 `409`. 동시 요청은 이 방식으로 하나만 성공. 여러 엔티티를 함께 바꾸면 `@Transactional`.
 - 1차 검사(exists) + DB 제약(UNIQUE/부분 인덱스)으로 최종 보장, `DataIntegrityViolationException`을 `BusinessException`으로 변환.
@@ -89,7 +88,7 @@ docker compose up -d     # 로컬 DB
   - 한 번의 실행 안에서는 모든 테스트가 같은 컨테이너를 쓴다 → `@Transactional`로 롤백하고, 커밋이 필요한 테스트는 만든 데이터를 직접 지운다. 테스트끼리 이메일·닉네임·좌표(50m 중복 검사)가 겹치지 않게 UUID 접미사 등을 쓴다.
   - 운영 시간 의존 테스트는 24시간 체육관(00:00~00:00) 사용.
 - **개발 전용 기능**은 `dev` 패키지에 두고 모든 빈에 `@Profile("local")`(운영에선 빈이 없어 404). `BotDisabledTest`가 빠뜨림을 잡는다. local 설정은 `application-local.properties`, 운영은 local 프로필을 켜지 않는다(`bootRun`만 기본 local).
-- **개발용 봇**: `POST/DELETE /api/v1/dev/gyms/{gymId}/bots`(`server/http/bots.http`). 봇 = 이메일 `@bot.local`인 실제 사용자(회원가입은 이 도메인 거부), `BotRunner`가 10초마다 점수 제출·재대기. 혼자서 매칭·게임 흐름을 시험할 때 쓴다.
+- **개발용 봇**: `POST/DELETE /api/v1/dev/gyms/{gymId}/bots`(`server/http/bots.http`). 봇 = 이메일 `@bot.local`인 실제 사용자(회원가입은 이 도메인 거부), `BotRunner`가 10초마다 승패 고르기(`resultMode`)·재대기. 혼자서 매칭·게임 흐름을 시험할 때 쓴다.
 - **보안**: 남의 데이터를 다루는 API는 서비스에서 권한 확인(예: 게임은 `requireParticipant` → `403 NOT_PARTICIPANT`, 관리자 API는 `AdminGuard.requireAdmin` → `403 NOT_ADMIN`)하고 `AuthorizationApiTest`에 외부인 테스트 추가. 새 보호 API는 `AuthorizationApiTest.protectedApis`에도 넣는다. 토큰 없이 여는 경로를 늘리면 횟수 제한(`RateLimiter`) 검토. 운영 설정은 `ProductionProfileTest`(prod 프로필)로 확인. 자세한 건 `docs/배포.md`의 보안.
 - 사용자 식별: 컨트롤러 파라미터에 `@CurrentUserId Long userId` (access 토큰의 `sub`). 토큰 없이 허용할 경로는 `SecurityConfig`에 추가. 테스트에서 토큰이 필요하면 `AccessTokenIssuer.issue(userId)`.
 
@@ -107,7 +106,7 @@ docker compose up -d     # 로컬 DB
 
 ## 진행 상황 / 다음 할 일
 
-완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 점수 제출·수정, 결과 확정 + MMR, 40분 방치 무효), `GET /me/current`·`GET /games/{gameId}`, 개발용 봇(local 프로필), 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신), 앱 로그인·회원가입(토큰 저장·자동 refresh, 로그인 시 FID 서버 등록), 네이버 지도 실제 확인(Client ID는 `app/README.md`), 배포(Fly.io + Supabase, 자동 배포, V5 Supabase 공개 역할 권한 제거), 체육관 찾기·체크인(주변/검색 `GET /gyms`, 현황 `GET /gyms/{id}/status`, 앱 목록·지도·등록·체크인·체크아웃 화면), 앱 매칭·게임·점수 화면(`GET /users/me`, `/me/current`의 `lastGame`, 모드 칩·지난 선택 기억, 진행 중엔 10초 폴링), 보안 점검(횟수 제한·운영 JWT 검사·Dependabot), 회원 탈퇴(익명화, V6, 앱 화면 + 웹 페이지), 첫 화면 체육관 카드용 목록 API(혼잡도·주 급수·주 연령대·종료 임박, 회원가입 출생연도 V10), 앱 첫 화면(`docs/ui/첫화면.png` 시안: 하단 탭 주변 체육관/내 게임/내 정보, 체육관 카드, 정렬 칩, 목록/지도, 30초 자동 새로고침, 가입 화면 출생연도).
+완료: 프로젝트 세팅, DB 스키마(V1), 회원가입, 체육관 등록·조회, 체크인/체크아웃 + 90분 자동 체크아웃, 로그인(JWT, V2 `refresh_tokens`), 매칭(대기열 진입/취소, 매처, 코트 배정 = 게임 시작, 게임 해체), 게임 결과(불참 신고, 결과 확정 + MMR, 40분 방치 무효, 2027-01 점수 → 승패 전환 V11), `GET /me/current`·`GET /games/{gameId}`, 개발용 봇(local 프로필), 푸시(토큰 등록, 7가지 알림 발행·발송, V4 `push_tokens`), Flutter 앱 시작(Firebase 연결, FID 등록, 푸시 수신), 앱 로그인·회원가입(토큰 저장·자동 refresh, 로그인 시 FID 서버 등록), 네이버 지도 실제 확인(Client ID는 `app/README.md`), 배포(Fly.io + Supabase, 자동 배포, V5 Supabase 공개 역할 권한 제거), 체육관 찾기·체크인(주변/검색 `GET /gyms`, 현황 `GET /gyms/{id}/status`, 앱 목록·지도·등록·체크인·체크아웃 화면), 앱 매칭·게임·결과 화면(매칭 4 코트 배정 + 이겼어요/졌어요 시트)(`GET /users/me`, `/me/current`의 `lastGame`, 모드 칩·지난 선택 기억, 진행 중엔 10초 폴링), 보안 점검(횟수 제한·운영 JWT 검사·Dependabot), 회원 탈퇴(익명화, V6, 앱 화면 + 웹 페이지), 첫 화면 체육관 카드용 목록 API(혼잡도·주 급수·주 연령대·종료 임박, 회원가입 출생연도 V10), 앱 첫 화면(`docs/ui/첫화면.png` 시안: 하단 탭 주변 체육관/내 게임/내 정보, 체육관 카드, 정렬 칩, 목록/지도, 30초 자동 새로고침, 가입 화면 출생연도).
 
 다음 순서 (자세한 할 일·진행 상태는 작업 보드):
 1. **출시 준비** — 개발: #38 출시 빌드, #40 약관 동의 화면 / 출시: #45 개발자 계정, #46 앱 이름·로고, #47 스토어 등록 / 법률: #48 위치기반서비스사업자 신고 확인, #49 약관·개인정보처리방침

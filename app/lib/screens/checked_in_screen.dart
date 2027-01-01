@@ -4,17 +4,19 @@ import '../api/api_client.dart';
 import '../app_services.dart';
 import '../gym/gym_api.dart';
 import '../gym/gym_status_view.dart';
+import '../match/court_assigned_view.dart';
 import '../match/game_dialogs.dart';
 import '../match/game_widgets.dart';
 import '../match/match_api.dart';
+import '../theme/tokens.dart';
 
 /// 체크인 중인 체육관 화면. 내 상태(check_ins.status)에 따라 위쪽이 바뀐다.
 /// - RESTING: 모드 고르기 + 매칭 시작 (지난 게임 결과가 있으면 함께)
 /// - QUEUED: 대기 시간 + 매칭 취소
 /// - MATCHED: 팀 + 코트 기다리는 중
-/// - PLAYING: 코트 번호·팀 + 점수 입력(= 게임 종료) + 불참 신고(시작 후 3~10분)
-/// - AWAITING_RESULT: 다른 사람이 낸 점수 + 내 점수 입력
+/// - PLAYING: 매칭 4 화면(코트 번호·팀 + "게임 끝" → 이겼어요/졌어요 시트 + 불참 신고)
 /// 아래쪽은 체육관 현황, 맨 아래는 체크아웃.
+/// 다른 사람이 "게임 끝"을 눌러 내가 고를 결과가 생기면(pendingResultGameId) 결과 시트를 한 번 자동으로 띄운다.
 class CheckedInScreen extends StatefulWidget {
   const CheckedInScreen({
     super.key,
@@ -48,10 +50,14 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
   /// 켜 둔 모드 (지난 선택을 불러오기 전에는 null)
   Set<GameMode>? _modes;
 
+  /// 결과 시트를 자동으로 띄운 게임 ("아직 안 끝났어요"로 닫으면 다시 띄우지 않고, 카드의 버튼으로 연다)
+  int? _autoSheetFor;
+
   @override
   void initState() {
     super.initState();
     _loadModes();
+    _maybeShowPendingResult();
   }
 
   Future<void> _loadModes() async {
@@ -67,6 +73,23 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
     super.didUpdateWidget(oldWidget);
     // 홈이 /me/current를 다시 읽으면(푸시 수신·주기적 새로 고침) 현황도 새로 읽는다
     _status = widget.services.gyms.status(_checkIn.gymId);
+    _maybeShowPendingResult();
+  }
+
+  /// 다른 참가자가 게임을 끝내 내가 고를 결과가 생겼으면 시트를 띄운다 (게임마다 한 번)
+  void _maybeShowPendingResult() {
+    final gameId = widget.current.pendingResultGameId;
+    if (gameId == null || gameId == _autoSheetFor) return;
+    _autoSheetFor = gameId;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      try {
+        final detail = await _match.game(gameId);
+        if (mounted && detail.player(_myId)?.won == null) await _pickResult(detail, endedAt: detail.endedAt);
+      } on ApiException {
+        // 못 읽었으면 카드의 "결과 고르기" 버튼으로 고를 수 있다
+      }
+    });
   }
 
   Future<void> _refresh() async {
@@ -97,9 +120,14 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
     });
   }
 
-  Future<void> _openScore(GameSummary game, [GameDetail? detail]) async {
-    final submitted = await openScoreDialog(context, game: game, myUserId: _myId, api: _match, detail: detail);
-    if (submitted) await widget.onChanged();
+  /// 이겼어요/졌어요 시트. 게임 중이면 고르는 순간 게임이 끝난다
+  Future<void> _pickResult(GameSummary game, {DateTime? endedAt}) async {
+    final sent = await showResultSheet(
+      context,
+      caption: resultCaption(game, endedAt: endedAt),
+      report: (won) => _match.reportResult(game.gameId, won: won),
+    );
+    if (sent) await widget.onChanged();
   }
 
   Future<void> _reportNoShow(GameSummary game) async {
@@ -137,6 +165,20 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final playing = _checkIn.status == 'PLAYING';
+    final game = widget.current.game;
+    if (playing && game != null) {
+      return Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: CourtAssignedView(
+          game: game,
+          myUserId: _myId,
+          now: DateTime.now(),
+          busy: _busy,
+          onEndGame: () => _pickResult(game),
+          onReportNoShow: () => _reportNoShow(game),
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(_checkIn.gymName)),
       body: RefreshIndicator(
@@ -174,7 +216,6 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
 
   List<Widget> _mySection(BuildContext context) {
     final theme = Theme.of(context);
-    final now = DateTime.now();
     final game = widget.current.game;
     final queue = widget.current.queue;
     final lastGame = widget.current.lastGame;
@@ -188,8 +229,11 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
             child: GameDetailLoader(
               gameId: lastGame.gameId,
               load: _match.game,
-              builder: (context, detail) =>
-                  GameResultCard(detail: detail, myUserId: _myId, onScore: () => _openScore(detail, detail)),
+              builder: (context, detail) => GameResultCard(
+                detail: detail,
+                myUserId: _myId,
+                onPick: () => _pickResult(detail, endedAt: detail.endedAt),
+              ),
             ),
           );
 
@@ -259,47 +303,8 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
             TeamsView(game: game, myUserId: _myId),
           ],
         ];
-      case 'PLAYING':
-        if (game == null) return [headline('게임 중')];
-        final started = game.startedAt;
-        final minutes = started == null ? 0 : now.difference(started).inMinutes;
-        final noShowOpen = minutes >= 3 && minutes < 10;
-        return [
-          headline('${game.courtNumber}번 코트에서 게임 중'),
-          Text(
-            '${game.mode.label}${started == null ? '' : ' · ${elapsedLabel(started, now)}'}',
-            style: theme.textTheme.bodyMedium,
-          ),
-          const SizedBox(height: 16),
-          TeamsView(game: game, myUserId: _myId),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: _busy ? null : () => _openScore(game), child: const Text('게임 끝 · 점수 입력')),
-          const SizedBox(height: 4),
-          Text('점수를 처음 낸 순간 게임이 끝나고 코트가 다음 게임에 넘어가요.', style: theme.textTheme.bodySmall),
-          const SizedBox(height: 8),
-          TextButton(
-            onPressed: _busy || !noShowOpen ? null : () => _reportNoShow(game),
-            child: Text(switch (minutes) {
-              < 3 => '불참 신고 (시작 3분 뒤부터)',
-              < 10 => '안 온 사람이 있어요 (불참 신고)',
-              _ => '불참 신고 시간이 지났어요',
-            }),
-          ),
-        ];
-      case 'AWAITING_RESULT':
-        final gameId = widget.current.pendingResultGameId ?? game?.gameId;
-        return [
-          headline('게임이 끝났어요'),
-          Text('점수를 내야 다음 매칭을 시작할 수 있어요.', style: theme.textTheme.bodyMedium),
-          const SizedBox(height: 16),
-          if (gameId != null)
-            GameDetailLoader(
-              gameId: gameId,
-              load: _match.game,
-              builder: (context, detail) =>
-                  GameResultCard(detail: detail, myUserId: _myId, onScore: () => _openScore(detail, detail)),
-            ),
-        ];
+      case 'PLAYING': // 게임 정보를 못 읽은 경우만 (보통은 build에서 매칭 4 화면)
+        return [headline('게임 중')];
       default:
         return [headline(_checkIn.status)];
     }

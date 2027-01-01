@@ -1,81 +1,60 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
+import '../theme/brand_colors.dart';
+import '../theme/tokens.dart';
 import 'match_api.dart';
 
 String names(List<Player> team) => team.map((p) => p.nickname).join('·');
 
-/// 점수 입력. 입력은 "우리 팀 / 상대 팀"으로 받고, 서버에는 A팀·B팀 점수로 보낸다.
-/// 서버 검사(21점제)에 걸리면 창을 닫지 않고 메시지를 보여 준다. 제출되면 true를 돌려준다.
-Future<bool> showScoreDialog(
+/// "우리 팀 결과는?" 바텀시트 (시안 09b). 이겼어요/졌어요 중 하나를 고르면 [report]로 보내고 닫는다.
+/// "아직 안 끝났어요"를 누르거나 바깥을 누르면 아무것도 보내지 않고 닫는다.
+/// 보냈으면 true. 서버가 거절하면(이미 골랐음 등) 시트 안에 메시지를 보여 준다.
+Future<bool> showResultSheet(
   BuildContext context, {
-  required GameSummary game,
-  required int myUserId,
-  required Future<void> Function(int teamAScore, int teamBScore) submit,
-  String title = '점수 입력',
-  ScoreSubmission? initial,
+  required String caption,
+  required Future<void> Function(bool won) report,
 }) async {
-  final result = await showDialog<bool>(
+  final sent = await showModalBottomSheet<bool>(
     context: context,
-    builder: (context) =>
-        _ScoreDialog(game: game, myUserId: myUserId, submit: submit, title: title, initial: initial),
+    backgroundColor: AppColors.surface,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (context) => _ResultSheet(caption: caption, report: report),
   );
-  return result == true;
+  return sent == true;
 }
 
-class _ScoreDialog extends StatefulWidget {
-  const _ScoreDialog({
-    required this.game,
-    required this.myUserId,
-    required this.submit,
-    required this.title,
-    required this.initial,
-  });
+/// 시트 위 작은 글자: "3번 코트 · 19분"
+String resultCaption(GameSummary game, {DateTime? endedAt}) {
+  final parts = <String>[
+    if (game.courtNumber != null) '${game.courtNumber}번 코트',
+    if (game.startedAt case final started?) '${(endedAt ?? DateTime.now()).difference(started).inMinutes}분',
+  ];
+  return parts.join(' · ');
+}
 
-  final GameSummary game;
-  final int myUserId;
-  final Future<void> Function(int teamAScore, int teamBScore) submit;
-  final String title;
-  final ScoreSubmission? initial;
+class _ResultSheet extends StatefulWidget {
+  const _ResultSheet({required this.caption, required this.report});
+
+  final String caption;
+  final Future<void> Function(bool won) report;
 
   @override
-  State<_ScoreDialog> createState() => _ScoreDialogState();
+  State<_ResultSheet> createState() => _ResultSheetState();
 }
 
-class _ScoreDialogState extends State<_ScoreDialog> {
-  late final bool _iAmTeamA = widget.game.isTeamA(widget.myUserId);
-  late final _mine = TextEditingController(text: _initial(mine: true));
-  late final _theirs = TextEditingController(text: _initial(mine: false));
+class _ResultSheetState extends State<_ResultSheet> {
   bool _sending = false;
   String? _error;
 
-  String _initial({required bool mine}) {
-    final s = widget.initial;
-    if (s == null) return '';
-    return '${mine == _iAmTeamA ? s.teamAScore : s.teamBScore}';
-  }
-
-  @override
-  void dispose() {
-    _mine.dispose();
-    _theirs.dispose();
-    super.dispose();
-  }
-
-  Future<void> _send() async {
-    final mine = int.tryParse(_mine.text);
-    final theirs = int.tryParse(_theirs.text);
-    if (mine == null || theirs == null) {
-      setState(() => _error = '두 팀 점수를 모두 입력해 주세요.');
-      return;
-    }
+  Future<void> _send(bool won) async {
     setState(() {
       _sending = true;
       _error = null;
     });
     try {
-      await widget.submit(_iAmTeamA ? mine : theirs, _iAmTeamA ? theirs : mine);
+      await widget.report(won);
       if (mounted) Navigator.pop(context, true);
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -86,37 +65,70 @@ class _ScoreDialogState extends State<_ScoreDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final myTeam = _iAmTeamA ? widget.game.teamA : widget.game.teamB;
-    final otherTeam = _iAmTeamA ? widget.game.teamB : widget.game.teamA;
-    return AlertDialog(
-      title: Text(widget.title),
-      content: Column(
-        mainAxisSize: .min,
-        crossAxisAlignment: .stretch,
-        spacing: 12,
-        children: [
-          _field(_mine, '우리 팀 (${names(myTeam)})'),
-          _field(_theirs, '상대 팀 (${names(otherTeam)})'),
-          Text(
-            '21점제: 21점을 먼저 내면 승리, 20:20부터는 2점 차 (30점까지)',
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        ],
+    const bigLabel = TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: AppColors.text);
+    final shape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.card));
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(AppSpacing.xl, 0, AppSpacing.xl, AppSpacing.lg),
+        child: Column(
+          mainAxisSize: .min,
+          crossAxisAlignment: .stretch,
+          children: [
+            if (widget.caption.isNotEmpty) Text(widget.caption, style: AppTextStyles.cardMeta),
+            const SizedBox(height: AppSpacing.xs),
+            const Text('우리 팀 결과는?', style: AppTextStyles.screenTitle),
+            const SizedBox(height: AppSpacing.xl),
+            Row(
+              spacing: AppSpacing.md,
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 96,
+                    child: FilledButton(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: BrandColors.primary,
+                        foregroundColor: AppColors.text,
+                        shape: shape,
+                      ),
+                      onPressed: _sending ? null : () => _send(true),
+                      child: const Text('이겼어요', style: bigLabel),
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: SizedBox(
+                    height: 96,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        backgroundColor: AppColors.surface,
+                        side: const BorderSide(color: AppColors.text, width: 2),
+                        shape: shape,
+                      ),
+                      onPressed: _sending ? null : () => _send(false),
+                      child: const Text('졌어요', style: bigLabel),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (_error != null) ...[
+              const SizedBox(height: AppSpacing.md),
+              Text(
+                _error!,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+                textAlign: .center,
+              ),
+            ],
+            const SizedBox(height: AppSpacing.md),
+            TextButton(
+              onPressed: _sending ? null : () => Navigator.pop(context, false),
+              child: const Text('아직 안 끝났어요', style: TextStyle(color: AppColors.textSecondary)),
+            ),
+          ],
+        ),
       ),
-      actions: [
-        TextButton(onPressed: _sending ? null : () => Navigator.pop(context, false), child: const Text('취소')),
-        FilledButton(onPressed: _sending ? null : _send, child: const Text('제출')),
-      ],
     );
   }
-
-  Widget _field(TextEditingController controller, String label) => TextField(
-    controller: controller,
-    decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
-    keyboardType: TextInputType.number,
-    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
-  );
 }
 
 /// 불참 신고: 오지 않은 사람을 고른다 (본인 제외). 신고되면 true.

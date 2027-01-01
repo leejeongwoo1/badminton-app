@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../api/api_client.dart';
-import 'game_dialogs.dart';
 import 'match_api.dart';
 
 /// 경과 시간 "02:37" (1시간 넘으면 "1:02:37")
@@ -51,18 +50,6 @@ class _StopwatchTextState extends State<StopwatchText> {
 String elapsedLabel(DateTime since, DateTime now) {
   final minutes = now.difference(since).inMinutes;
   return minutes < 1 ? '방금' : '$minutes분째';
-}
-
-/// 마감까지 "N분 남음" (1분 미만이면 "곧 마감")
-String remainingLabel(DateTime deadline, DateTime now) {
-  final seconds = deadline.difference(now).inSeconds;
-  return seconds < 60 ? '곧 마감' : '${(seconds / 60).ceil()}분 남음';
-}
-
-/// 우리 팀 기준 점수 "21 : 18"
-String myScoreLabel(GameSummary game, int myUserId, int teamAScore, int teamBScore) {
-  final a = game.isTeamA(myUserId);
-  return '${a ? teamAScore : teamBScore} : ${a ? teamBScore : teamAScore}';
 }
 
 /// 두 팀 (내 팀이 위, "우리 팀" 표시)
@@ -160,40 +147,33 @@ class _GameDetailLoaderState extends State<GameDetailLoader> {
   }
 }
 
-/// 끝난 게임의 결과: 점수 확인 중 / 불일치 / 확정 / 무효.
-/// [onEdit]이 있으면 점수 입력(처음 제출 또는 수정) 버튼을 보여 준다.
+/// 끝난 게임의 결과: 모으는 중 / 확정(승리·패배 + MMR) / 무효. 점수는 없다.
+/// [onPick]이 있고 내가 아직 안 골랐으면 "결과 고르기" 버튼을 보여 준다.
 class GameResultCard extends StatelessWidget {
-  const GameResultCard({super.key, required this.detail, required this.myUserId, required this.onScore, this.now});
+  const GameResultCard({super.key, required this.detail, required this.myUserId, required this.onPick});
 
   final GameDetail detail;
   final int myUserId;
 
-  /// 점수 입력 창을 연다 (이미 냈으면 수정)
-  final VoidCallback onScore;
-
-  /// 테스트용 현재 시각
-  final DateTime? now;
+  /// 결과 고르기 시트를 연다
+  final VoidCallback onPick;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final current = now ?? DateTime.now();
-    final mine = detail.submissionOf(myUserId);
-    final deadline = detail.resultDeadline;
-    final deadlineText = deadline == null ? '' : ' · ${remainingLabel(deadline, current)}';
+    final picked = detail.player(myUserId)?.won != null;
 
-    final (String title, String? subtitle, String? action) = switch (detail.status) {
-      'CONFIRMED' => (_confirmedTitle(), _mmrLine(), null),
-      'VOIDED' => ('무효 처리된 게임이에요', '점수가 확정되지 않아 MMR에 반영되지 않았어요.', null),
-      'DISPUTED' => (
-        '점수가 서로 달라요$deadlineText',
-        mine == null ? '이미 낸 사람만 고칠 수 있어요.' : '마감 전에 모두 같은 점수로 맞추면 확정돼요.',
-        mine == null ? null : '내 점수 수정',
+    final (String title, String? subtitle, bool canPick) = switch (detail.status) {
+      'CONFIRMED' => (detail.wonBy(myUserId) == true ? '지난 게임 승리!' : '지난 게임 패배', _mmrLine(), false),
+      'VOIDED' => (
+        'MMR에 반영되지 않았어요',
+        detail.endedAt == null ? '결과 없이 시간이 지나 무효 처리됐어요.' : '고른 결과가 서로 다르거나 아무도 고르지 않았어요.',
+        false,
       ),
       _ =>
-        mine == null
-            ? ('점수를 입력해 주세요$deadlineText', '먼저 낸 점수와 같으면 그대로 확정돼요.', '점수 입력')
-            : ('다른 참가자 확인 중$deadlineText', '마감되면 낸 점수가 모두 같을 때 확정돼요.', '내 점수 수정'),
+        picked
+            ? ('다른 참가자 결과를 모으는 중이에요', '고른 결과가 모두 같으면 MMR에 반영돼요.', false)
+            : ('지난 게임 결과를 골라 주세요', '모두 같은 결과를 고르면 MMR에 반영돼요.', true),
     };
 
     return Card.outlined(
@@ -206,29 +186,11 @@ class GameResultCard extends StatelessWidget {
           children: [
             Text(title, style: theme.textTheme.titleMedium),
             if (subtitle != null) Text(subtitle, style: theme.textTheme.bodyMedium),
-            if (detail.status != 'CONFIRMED' && detail.submissions.isNotEmpty) ...[
-              const Divider(height: 8),
-              for (final s in detail.submissions)
-                Row(
-                  children: [
-                    Expanded(child: Text(s.userId == myUserId ? '나' : detail.player(s.userId)?.nickname ?? '')),
-                    Text(myScoreLabel(detail, myUserId, s.teamAScore, s.teamBScore)),
-                  ],
-                ),
-              Text('우리 팀 : 상대 팀', style: theme.textTheme.bodySmall, textAlign: .end),
-            ],
-            if (action != null) FilledButton.tonal(onPressed: onScore, child: Text(action)),
+            if (canPick) FilledButton.tonal(onPressed: onPick, child: const Text('결과 고르기')),
           ],
         ),
       ),
     );
-  }
-
-  String _confirmedTitle() {
-    final a = detail.teamAScore, b = detail.teamBScore;
-    if (a == null || b == null) return '결과가 확정됐어요';
-    final won = detail.isTeamA(myUserId) ? a > b : b > a;
-    return '${myScoreLabel(detail, myUserId, a, b)} ${won ? '승리!' : '패배'}';
   }
 
   String? _mmrLine() {
@@ -238,23 +200,4 @@ class GameResultCard extends StatelessWidget {
     final delta = after - before;
     return 'MMR $before → $after (${delta >= 0 ? '+' : ''}$delta)';
   }
-}
-
-/// 점수 입력/수정 창을 열고 제출 (이미 냈으면 PUT). 기본값: 내가 낸 점수, 없으면 먼저 낸 사람 점수.
-Future<bool> openScoreDialog(
-  BuildContext context, {
-  required GameSummary game,
-  required int myUserId,
-  required MatchApi api,
-  GameDetail? detail,
-}) {
-  final mine = detail?.submissionOf(myUserId);
-  return showScoreDialog(
-    context,
-    game: game,
-    myUserId: myUserId,
-    title: mine == null ? '점수 입력' : '내 점수 수정',
-    initial: mine ?? detail?.submissions.firstOrNull,
-    submit: (a, b) => api.submitScore(game.gameId, a, b, update: mine != null),
-  );
 }

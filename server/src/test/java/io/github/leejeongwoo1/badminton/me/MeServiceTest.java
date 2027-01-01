@@ -11,7 +11,11 @@ import io.github.leejeongwoo1.badminton.game.GameResultService;
 import io.github.leejeongwoo1.badminton.game.GameStatus;
 import io.github.leejeongwoo1.badminton.game.dto.GameDetailResponse;
 import io.github.leejeongwoo1.badminton.game.dto.GamePlayerView;
-import io.github.leejeongwoo1.badminton.game.dto.ScoreRequest;
+import io.github.leejeongwoo1.badminton.game.GamePlayer;
+import io.github.leejeongwoo1.badminton.game.GamePlayerRepository;
+import io.github.leejeongwoo1.badminton.game.GameResult;
+import io.github.leejeongwoo1.badminton.game.Team;
+import io.github.leejeongwoo1.badminton.game.dto.ResultRequest;
 import io.github.leejeongwoo1.badminton.global.error.BusinessException;
 import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.matching.MatchingService;
@@ -40,6 +44,7 @@ class MeServiceTest {
     @Autowired MeService meService;
     @Autowired GameQueryService gameQueryService;
     @Autowired GameResultService gameResultService;
+    @Autowired GamePlayerRepository gamePlayerRepository;
     @Autowired QueueService queueService;
     @Autowired MatchingService matchingService;
     @Autowired MatchingTestFixture fixture;
@@ -120,26 +125,35 @@ class MeServiceTest {
         assertThat(waiting.game().startedAt()).isNull();
     }
 
+    /** winner 팀이 이겼다고 고른다 */
+    void report(Long userId, Long gameId, Team winner) {
+        Team team = gamePlayerRepository.findByGameId(gameId).stream()
+                .filter(p -> p.getUserId().equals(userId)).findFirst().map(GamePlayer::getTeam).orElseThrow();
+        gameResultService.report(userId, gameId, new ResultRequest(
+                team == winner ? GameResult.WIN : GameResult.LOSS));
+    }
+
     @Test
-    void 결과_입력_중이면_점수를_낼_게임_번호() {
+    void 게임이_끝나면_모두_휴식_안_고른_사람에게만_고를_게임_번호() {
         List<Long> users = queuedMen(4);
         matchingService.run(gymId);
         Long gameId = meService.getCurrent(users.get(0)).game().gameId();
-        Long submitter = users.get(0);
-        gameResultService.submit(submitter, gameId, new ScoreRequest(21, 10));
+        Long reporter = users.get(0);
+        report(reporter, gameId, Team.A);
 
         MeCurrentResponse other = meService.getCurrent(users.get(1));
-        assertThat(other.checkIn().status()).isEqualTo(CheckInStatus.AWAITING_RESULT);
+        assertThat(other.checkIn().status()).isEqualTo(CheckInStatus.RESTING);
+        assertThat(other.game()).isNull();
         assertThat(other.pendingResultGameId()).isEqualTo(gameId);
-        assertThat(other.game().status()).isEqualTo(GameStatus.COLLECTING_SCORES);
+        assertThat(other.lastGame()).isEqualTo(new MeCurrentResponse.LastGame(gameId, GameStatus.ENDED));
 
-        // 점수를 낸 사람은 휴식 → 게임 정보 없음
-        MeCurrentResponse mine = meService.getCurrent(submitter);
-        assertThat(mine.checkIn().status()).isEqualTo(CheckInStatus.RESTING);
-        assertThat(mine.game()).isNull();
+        MeCurrentResponse mine = meService.getCurrent(reporter);
         assertThat(mine.pendingResultGameId()).isNull();
-        // 그래도 마지막 게임으로 결과를 따라갈 수 있다
-        assertThat(mine.lastGame()).isEqualTo(new MeCurrentResponse.LastGame(gameId, GameStatus.COLLECTING_SCORES));
+        assertThat(mine.lastGame()).isEqualTo(new MeCurrentResponse.LastGame(gameId, GameStatus.ENDED));
+
+        // 안 고른 채 다시 매칭해도 고를 게임은 남아 있다
+        queueService.enqueue(users.get(1), new QueueRequest(List.of(ANY)));
+        assertThat(meService.getCurrent(users.get(1)).pendingResultGameId()).isEqualTo(gameId);
     }
 
     @Test
@@ -150,31 +164,32 @@ class MeServiceTest {
         assertThat(meService.getCurrent(users.get(0)).lastGame()).isNull();   // 진행 중은 끝난 게임이 아니다
 
         for (Long u : users) {
-            gameResultService.submit(u, gameId, new ScoreRequest(21, 15));
+            report(u, gameId, Team.A);
         }
 
         MeCurrentResponse me = meService.getCurrent(users.get(0));
         assertThat(me.checkIn().status()).isEqualTo(CheckInStatus.RESTING);
+        assertThat(me.pendingResultGameId()).isNull();
         assertThat(me.lastGame()).isEqualTo(new MeCurrentResponse.LastGame(gameId, GameStatus.CONFIRMED));
         assertThat(userService.getMe(users.get(0)).gamesPlayed()).isEqualTo(1);
     }
 
     @Test
-    void 게임_상세는_참가자만_보고_제출된_점수는_모두_공개() {
+    void 게임_상세는_참가자만_보고_고른_승패는_모두_공개() {
         List<Long> users = queuedMen(4);
         matchingService.run(gymId);
         Long gameId = meService.getCurrent(users.get(0)).game().gameId();
-        gameResultService.submit(users.get(0), gameId, new ScoreRequest(21, 10));
-        gameResultService.submit(users.get(1), gameId, new ScoreRequest(21, 12));
+        report(users.get(0), gameId, Team.A);
+        report(users.get(1), gameId, Team.A);
 
-        GameDetailResponse detail = gameQueryService.getDetail(users.get(2), gameId);   // 안 낸 참가자도 볼 수 있음
+        GameDetailResponse detail = gameQueryService.getDetail(users.get(2), gameId);   // 안 고른 참가자도 볼 수 있음
 
-        assertThat(detail.status()).isEqualTo(GameStatus.COLLECTING_SCORES);
+        assertThat(detail.status()).isEqualTo(GameStatus.ENDED);
         assertThat(detail.resultDeadline()).isEqualTo(detail.endedAt().plusSeconds(600));
-        assertThat(detail.submissions()).extracting(GameDetailResponse.Submission::userId)
-                .containsExactly(users.get(0), users.get(1));
-        assertThat(detail.submissions()).extracting(GameDetailResponse.Submission::teamBScore).containsExactly(10, 12);
-        assertThat(detail.teamAScore()).isNull();
+        assertThat(detail.winnerTeam()).isNull();
+        assertThat(Stream.concat(detail.teamA().stream(), detail.teamB().stream()))
+                .filteredOn(p -> p.result() != null).extracting(GameDetailResponse.Player::userId)
+                .containsExactlyInAnyOrder(users.get(0), users.get(1));
 
         Long outsider = fixture.checkedIn(gymId, Gender.MALE, Grade.C);
         assertThatThrownBy(() -> gameQueryService.getDetail(outsider, gameId))
@@ -184,21 +199,23 @@ class MeServiceTest {
     }
 
     @Test
-    void 확정된_게임_상세에는_최종_점수와_MMR_변화() {
+    void 확정된_게임_상세에는_이긴_팀과_MMR_변화() {
         List<Long> users = queuedMen(4);
         matchingService.run(gymId);
         Long gameId = meService.getCurrent(users.get(0)).game().gameId();
         for (Long u : users) {
-            gameResultService.submit(u, gameId, new ScoreRequest(19, 21));
+            report(u, gameId, Team.B);
         }
 
         GameDetailResponse detail = gameQueryService.getDetail(users.get(0), gameId);
 
         assertThat(detail.status()).isEqualTo(GameStatus.CONFIRMED);
-        assertThat(detail.teamAScore()).isEqualTo(19);
-        assertThat(detail.teamBScore()).isEqualTo(21);
+        assertThat(detail.winnerTeam()).isEqualTo(Team.B);
         assertThat(detail.resultDeadline()).isNull();
-        assertThat(detail.teamA()).allSatisfy(p -> assertThat(p.mmrAfter()).isEqualTo(1184));
+        assertThat(detail.teamA()).allSatisfy(p -> {
+            assertThat(p.mmrAfter()).isEqualTo(1184);
+            assertThat(p.result()).isEqualTo(GameResult.LOSS);
+        });
         assertThat(detail.teamB()).allSatisfy(p -> assertThat(p.mmrAfter()).isEqualTo(1216));
         assertThat(Stream.concat(detail.teamA().stream(), detail.teamB().stream()))
                 .allSatisfy(p -> assertThat(p.mmrBefore()).isEqualTo(1200));

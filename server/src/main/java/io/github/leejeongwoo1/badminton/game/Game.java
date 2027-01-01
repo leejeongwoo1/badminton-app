@@ -14,7 +14,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 
 /**
- * games 테이블. 매칭되면 WAITING_COURT로 만들어지고, 코트가 배정되는 순간 IN_PROGRESS.
+ * games 테이블. 매칭되면 WAITING_COURT로 만들어지고, 코트가 배정되는 순간 IN_PROGRESS,
+ * 누군가 승패를 처음 고르면 ENDED, 집계가 끝나면 CONFIRMED 또는 VOIDED.
  * 상태 변경은 GameRepository의 조건부 UPDATE로만 한다.
  */
 @Entity
@@ -47,11 +48,9 @@ public class Game {
     private Instant endedAt;
     private Instant confirmedAt;
 
-    @Column(name = "team_a_score")     // 자동 변환하면 team_ascore가 되므로 직접 지정
-    private Integer teamAScore;
-
-    @Column(name = "team_b_score")
-    private Integer teamBScore;
+    /** 확정(CONFIRMED)된 게임의 이긴 팀. 점수는 저장하지 않는다 */
+    @Enumerated(EnumType.STRING)
+    private Team winnerTeam;
 
     public static Game create(Long gymId, GameMode mode, Instant now) {
         Game game = new Game();

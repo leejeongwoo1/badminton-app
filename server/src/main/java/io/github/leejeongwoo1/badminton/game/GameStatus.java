@@ -4,9 +4,8 @@ package io.github.leejeongwoo1.badminton.game;
 public enum GameStatus {
     WAITING_COURT,      // 빈 코트 대기
     IN_PROGRESS,        // 진행 중
-    COLLECTING_SCORES,  // 점수 입력 대기 (첫 제출 후 10분)
-    DISPUTED,           // 불일치 수정 대기
-    CONFIRMED,          // 확정 (MMR 반영)
-    VOIDED,             // 무효
+    ENDED,              // 게임 끝, 승패 모으는 중 (4명 다 고르거나 게임 끝 후 game.result.collect-window)
+    CONFIRMED,          // 확정 (제출한 승패가 모두 같음 → MMR 반영)
+    VOIDED,             // 무효 (승패가 다르거나 0건, 또는 방치) → MMR 반영 안 함
     CANCELLED           // 폐기/해체
 }

@@ -61,7 +61,7 @@ public class BotService {
         if (request.modes() != null && request.modes().isEmpty()) {
             throw new BusinessException(ErrorCode.EMPTY_MODES);
         }
-        BotScoreMode scoreMode = request.scoreMode() == null ? BotScoreMode.AGREE : request.scoreMode();
+        BotResultMode resultMode = request.resultMode() == null ? BotResultMode.AGREE : request.resultMode();
 
         List<BotResponse> bots = new ArrayList<>();
         for (int i = 0; i < request.count(); i++) {
@@ -78,11 +78,11 @@ public class BotService {
             checkInRepository.saveAndFlush(CheckIn.create(bot.getId(), gymId, clock.instant()));
             // 모드가 성별과 안 맞으면 여기서 INVALID_MODE_FOR_GENDER → 전체 롤백
             queueService.enqueue(bot.getId(), new QueueRequest(List.copyOf(modes)));
-            registry.put(bot.getId(), new BotRegistry.Settings(modes, scoreMode));
+            registry.put(bot.getId(), new BotRegistry.Settings(modes, resultMode));
 
-            bots.add(new BotResponse(bot.getId(), bot.getNickname(), gender, grade, bot.getMmr(), modes, scoreMode));
+            bots.add(new BotResponse(bot.getId(), bot.getNickname(), gender, grade, bot.getMmr(), modes, resultMode));
         }
-        log.info("봇 {}명 추가 gymId={} scoreMode={}", bots.size(), gymId, scoreMode);
+        log.info("봇 {}명 추가 gymId={} resultMode={}", bots.size(), gymId, resultMode);
         return new BotCreateResponse(bots);
     }
 
