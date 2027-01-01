@@ -46,7 +46,7 @@ public class QueueService {
 
         Instant now = clock.instant();
         if (checkInRepository.startQueue(checkIn.getId(), now) == 0) {
-            throw new BusinessException(notRestingError(checkIn.getId()));
+            throw new BusinessException(ErrorCode.NOT_RESTING);
         }
         QueueEntry entry = QueueEntry.create(checkIn.getId(), modes, now);
         try {
@@ -95,11 +95,6 @@ public class QueueService {
     }
 
     /** 조건부 UPDATE가 실패한 뒤, 지금 상태를 다시 읽어 알맞은 에러를 고른다 */
-    private ErrorCode notRestingError(Long checkInId) {
-        CheckInStatus status = currentStatus(checkInId);
-        return status == CheckInStatus.AWAITING_RESULT ? ErrorCode.RESULT_PENDING : ErrorCode.NOT_RESTING;
-    }
-
     private ErrorCode notQueuedError(Long checkInId) {
         CheckInStatus status = currentStatus(checkInId);
         return status == CheckInStatus.MATCHED || status == CheckInStatus.PLAYING

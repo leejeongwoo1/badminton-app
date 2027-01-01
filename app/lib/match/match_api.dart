@@ -3,15 +3,20 @@ import '../auth/auth_controller.dart';
 
 /// 게임 모드. 순서 = 화면에 보여 주는 순서
 enum GameMode {
-  menDoubles('MEN_DOUBLES', '남복'),
-  womenDoubles('WOMEN_DOUBLES', '여복'),
-  mixedDoubles('MIXED_DOUBLES', '혼복'),
-  any('ANY', '성별 무관');
+  menDoubles('MEN_DOUBLES', '남복', '남자 복식'),
+  womenDoubles('WOMEN_DOUBLES', '여복', '여자 복식'),
+  mixedDoubles('MIXED_DOUBLES', '혼복', '혼합 복식'),
+  any('ANY', '성별 무관', '성별 무관');
 
-  const GameMode(this.apiValue, this.label);
+  const GameMode(this.apiValue, this.label, this.longLabel);
 
   final String apiValue;
+
+  /// 짧은 이름 (목록 배지: '혼복')
   final String label;
+
+  /// 긴 이름 (코트 배정 화면: '혼합 복식')
+  final String longLabel;
 
   static GameMode fromApi(String value) => values.firstWhere((m) => m.apiValue == value);
 
@@ -51,7 +56,10 @@ class MyInfo {
   /// 화면에 보일 급수 (초심/D/C/B/A)
   String get gradeLabel => grade == 'BEGINNER' ? '초심' : grade;
 
-  List<GameMode> get allowedModes => [for (final m in GameMode.values) if (m.allows(gender)) m];
+  List<GameMode> get allowedModes => [
+    for (final m in GameMode.values)
+      if (m.allows(gender)) m,
+  ];
 }
 
 class Player {
@@ -59,12 +67,20 @@ class Player {
     : userId = json['userId'] as int,
       nickname = json['nickname'] as String,
       noShow = json['noShow'] as bool? ?? false,
+      won = switch (json['result']) {
+        'WIN' => true,
+        'LOSS' => false,
+        _ => null,
+      },
       mmrBefore = json['mmrBefore'] as int?,
       mmrAfter = json['mmrAfter'] as int?;
 
   final int userId;
   final String nickname;
   final bool noShow;
+
+  /// 이 사람이 고른 우리 팀 결과 (이겼어요 true / 졌어요 false, 안 골랐으면 null). 게임 상세에만 있음
+  final bool? won;
 
   /// 확정된 게임 상세에만 있음
   final int? mmrBefore;
@@ -85,7 +101,7 @@ class GameSummary {
   final int gameId;
   final GameMode mode;
 
-  /// games.status (WAITING_COURT / IN_PROGRESS / COLLECTING_SCORES / DISPUTED / CONFIRMED / VOIDED / CANCELLED)
+  /// games.status (WAITING_COURT / IN_PROGRESS / ENDED / CONFIRMED / VOIDED / CANCELLED)
   final String status;
 
   /// 코트 대기 중이면 null
@@ -100,44 +116,26 @@ class GameSummary {
   bool isTeamA(int userId) => teamA.any((p) => p.userId == userId);
 }
 
-class ScoreSubmission {
-  ScoreSubmission.fromJson(Map<String, dynamic> json)
-    : userId = json['userId'] as int,
-      teamAScore = json['teamAScore'] as int,
-      teamBScore = json['teamBScore'] as int;
-
-  final int userId;
-  final int teamAScore;
-  final int teamBScore;
-
-  bool sameAs(ScoreSubmission other) => teamAScore == other.teamAScore && teamBScore == other.teamBScore;
-}
-
 /// GET /games/{gameId}
 class GameDetail extends GameSummary {
   GameDetail.fromJson(super.json)
     : endedAt = _time(json['endedAt']),
       resultDeadline = _time(json['resultDeadline']),
-      teamAScore = json['teamAScore'] as int?,
-      teamBScore = json['teamBScore'] as int?,
-      submissions = [
-        for (final s in json['submissions'] as List) ScoreSubmission.fromJson(s as Map<String, dynamic>),
-      ],
+      winnerTeam = json['winnerTeam'] as String?,
       super.fromJson();
 
   final DateTime? endedAt;
 
-  /// 점수 입력 대기·불일치 중에만
+  /// 승패를 모으는 중(ENDED)에만: 이때까지 안 고르면 고른 사람 것만으로 판정
   final DateTime? resultDeadline;
 
-  /// 확정됐을 때만
-  final int? teamAScore;
-  final int? teamBScore;
-  final List<ScoreSubmission> submissions;
-
-  ScoreSubmission? submissionOf(int userId) => submissions.where((s) => s.userId == userId).firstOrNull;
+  /// 확정(CONFIRMED)됐을 때만 'A' / 'B'
+  final String? winnerTeam;
 
   Player? player(int userId) => players.where((p) => p.userId == userId).firstOrNull;
+
+  /// 확정된 게임에서 우리 팀이 이겼나 (확정 전이면 null)
+  bool? wonBy(int userId) => winnerTeam == null ? null : (winnerTeam == 'A') == isTeamA(userId);
 }
 
 /// GET /me/current
@@ -152,6 +150,8 @@ class MeCurrent {
   final CheckInInfo? checkIn;
   final QueueInfo? queue;
   final GameSummary? game;
+
+  /// 승패를 모으는 중인데 내가 아직 안 고른 게임 (결과 팝업을 띄운다)
   final int? pendingResultGameId;
   final LastGame? lastGame;
 }
@@ -165,7 +165,7 @@ class CheckInInfo {
   final int gymId;
   final String gymName;
 
-  /// check_ins.status (RESTING / QUEUED / MATCHED / PLAYING / AWAITING_RESULT)
+  /// check_ins.status (RESTING / QUEUED / MATCHED / PLAYING)
   final String status;
 }
 
@@ -195,7 +195,10 @@ class MatchApi {
   Future<MeCurrent> current() async => MeCurrent.fromJson((await _api.get('/me/current'))!);
 
   Future<void> enqueue(Set<GameMode> modes) => _api.post('/queue', {
-    'modes': [for (final m in GameMode.values) if (modes.contains(m)) m.apiValue],
+    'modes': [
+      for (final m in GameMode.values)
+        if (modes.contains(m)) m.apiValue,
+    ],
   });
 
   Future<void> cancelQueue() => _api.delete('/queue/current');
@@ -205,9 +208,7 @@ class MatchApi {
   Future<void> reportNoShow(int gameId, List<int> userIds) =>
       _api.post('/games/$gameId/no-shows', {'userIds': userIds});
 
-  /// 처음 내면 POST, 이미 냈으면 PUT(수정)
-  Future<void> submitScore(int gameId, int teamAScore, int teamBScore, {required bool update}) {
-    final body = {'teamAScore': teamAScore, 'teamBScore': teamBScore};
-    return update ? _api.put('/games/$gameId/scores/me', body) : _api.post('/games/$gameId/scores', body);
-  }
+  /// 우리 팀 결과 고르기 (1번만). 게임의 첫 제출이면 그 순간 게임이 끝난다
+  Future<void> reportResult(int gameId, {required bool won}) =>
+      _api.post('/games/$gameId/result', {'result': won ? 'WIN' : 'LOSS'});
 }

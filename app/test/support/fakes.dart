@@ -87,8 +87,8 @@ class FakeServer {
   /// 회원 탈퇴(DELETE /users/me)에 맞는 비밀번호
   String accountPassword = 'password123';
 
-  /// 점수 제출·수정에 돌려줄 에러 (null이면 성공)
-  Map<String, dynamic>? scoreError;
+  /// 승패 제출에 돌려줄 에러 (null이면 성공)
+  Map<String, dynamic>? resultError;
 
   /// 내가 신청한 체육관 (GET /users/me/gyms, 최근 신청부터)
   final myGyms = <Map<String, dynamic>>[];
@@ -221,26 +221,23 @@ class FakeServer {
       final id = int.parse(gameMatch.group(1)!);
       final detail = games[id];
       if (detail == null) return json(404, {'code': 'GAME_NOT_FOUND', 'message': '게임을 찾을 수 없어요.'});
-      final submissions = detail['submissions'] as List;
       switch ((req.method, gameMatch.group(2))) {
         case ('GET', null):
           return json(200, detail);
-        case ('POST', '/scores') || ('PUT', '/scores/me'):
-          if (scoreError != null) return json(400, scoreError);
-          submissions.removeWhere((s) => s['userId'] == me['userId']);
-          submissions.add({...body!, 'userId': me['userId'], 'updatedAt': '2026-12-24T02:00:00Z'});
+        case ('POST', '/result'):
+          if (resultError != null) return json(409, resultError);
+          for (final p in [...detail['teamA'] as List, ...detail['teamB'] as List]) {
+            if ((p as Map)['userId'] == me['userId']) p['result'] = body!['result'];
+          }
           if (detail['status'] == 'IN_PROGRESS') {
-            detail['status'] = 'COLLECTING_SCORES'; // 첫 제출 = 게임 종료, 10분 안에 확정
-            detail['resultDeadline'] = DateTime.now()
-                .toUtc()
-                .add(const Duration(minutes: 7, seconds: 30))
-                .toIso8601String();
+            detail['status'] = 'ENDED'; // 처음 고른 승패 = 게임 종료, 4명 모두 바로 휴식
+            detail['endedAt'] = DateTime.now().toUtc().toIso8601String();
           }
           status = 'RESTING';
           game = null;
           pendingResultGameId = null;
           lastGame = {'gameId': id, 'status': detail['status']};
-          return json(req.method == 'POST' ? 201 : 200, {'submissionId': 1, 'gameStatus': detail['status']});
+          return json(200, {'gameId': id, 'status': detail['status']});
         case ('POST', '/no-shows'):
           detail['status'] = 'CANCELLED';
           status = 'QUEUED';

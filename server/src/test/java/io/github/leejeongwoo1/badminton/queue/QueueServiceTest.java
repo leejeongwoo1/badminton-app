@@ -85,14 +85,6 @@ class QueueServiceTest {
     }
 
     @Test
-    void 결과_입력_중이면_RESULT_PENDING() {
-        Long checkInId = checkInService.getCurrent(man).checkInId();
-        checkInRepository.changeStatus(List.of(checkInId), CheckInStatus.RESTING, CheckInStatus.AWAITING_RESULT);
-
-        assertError(() -> queueService.enqueue(man, new QueueRequest(List.of(ANY))), ErrorCode.RESULT_PENDING);
-    }
-
-    @Test
     void 매칭_취소하면_휴식으로_돌아가고_다시_취소하면_NOT_QUEUED() {
         queueService.enqueue(man, new QueueRequest(List.of(ANY)));
 

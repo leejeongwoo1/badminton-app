@@ -1,5 +1,6 @@
 package io.github.leejeongwoo1.badminton.game;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Collection;
 import org.springframework.data.jpa.repository.Modifying;
@@ -27,6 +28,15 @@ public interface GamePlayerRepository extends JpaRepository<GamePlayer, GamePlay
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update GamePlayer p set p.noShow = true where p.gameId = :gameId and p.userId in :userIds")
     int markNoShow(@Param("gameId") Long gameId, @Param("userIds") Collection<Long> userIds);
+
+    /** 승패 고르기 (1인 1회: 아직 안 골랐을 때만 바뀐다) */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update GamePlayer p set p.reportedResult = :result, p.reportedAt = :now
+             where p.gameId = :gameId and p.userId = :userId and p.reportedResult is null
+            """)
+    int report(@Param("gameId") Long gameId, @Param("userId") Long userId, @Param("result") GameResult result,
+               @Param("now") Instant now);
 
     /** 결과 확정 때 MMR 기록 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)

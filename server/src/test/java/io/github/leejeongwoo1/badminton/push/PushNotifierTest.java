@@ -69,7 +69,7 @@ class PushNotifierTest {
 
     @Test
     void 받을_사람이_토큰이_없으면_보내지_않는다() {
-        pushNotifier.send(PushEvent.of(List.of(user()), PushType.SCORE_REQUEST, "점수", 1L));
+        pushNotifier.send(PushEvent.of(List.of(user()), PushType.GAME_ENDED, "결과", 1L));
 
         verify(pushSender, never()).send(any(), any());
     }

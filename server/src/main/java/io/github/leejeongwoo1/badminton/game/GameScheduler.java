@@ -9,7 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-/** 30초마다 결과 확정·불일치 마감·방치된 게임 무효 처리 (게임마다 별도 트랜잭션) */
+/** 30초마다 승패 집계 마감·방치된 게임 무효 처리 (게임마다 별도 트랜잭션) */
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -22,11 +22,9 @@ public class GameScheduler {
     @Scheduled(fixedDelay = 30_000, initialDelay = 30_000)
     public void run() {
         Instant now = clock.instant();
-        each(gameRepository.findIdsEndedBefore(GameStatus.COLLECTING_SCORES, now.minus(GameResultService.COLLECT_WINDOW)),
+        each(gameRepository.findIdsEndedBefore(GameStatus.ENDED, now.minus(gameResultService.collectWindow())),
                 id -> gameResultService.closeCollecting(id, now));
-        each(gameRepository.findIdsEndedBefore(GameStatus.DISPUTED, now.minus(GameResultService.DISPUTE_DEADLINE)),
-                id -> gameResultService.closeDisputed(id, now));
-        each(gameRepository.findIdsInProgressStartedBefore(now.minus(GameResultService.ABANDON_AFTER)),
+        each(gameRepository.findIdsInProgressStartedBefore(now.minus(gameResultService.abandonAfter())),
                 id -> gameResultService.voidAbandoned(id, now));
     }
 

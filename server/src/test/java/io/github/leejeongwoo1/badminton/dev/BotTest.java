@@ -13,8 +13,9 @@ import io.github.leejeongwoo1.badminton.dev.dto.BotRemoveResponse;
 import io.github.leejeongwoo1.badminton.dev.dto.BotResponse;
 import io.github.leejeongwoo1.badminton.game.GameMode;
 import io.github.leejeongwoo1.badminton.game.GameResultService;
-import io.github.leejeongwoo1.badminton.game.ScoreRule;
-import io.github.leejeongwoo1.badminton.game.dto.ScoreRequest;
+import io.github.leejeongwoo1.badminton.game.GameResult;
+import io.github.leejeongwoo1.badminton.game.Team;
+import io.github.leejeongwoo1.badminton.game.dto.ResultRequest;
 import io.github.leejeongwoo1.badminton.global.error.BusinessException;
 import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.matching.MatchingService;
@@ -39,7 +40,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
-/** local 프로필에서 봇이 체크인·대기·점수 제출·재대기를 하는지 */
+/** local 프로필에서 봇이 체크인·대기·승패 고르기·재대기를 하는지 */
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("local")
@@ -68,9 +69,9 @@ class BotTest {
         gymId = fixture.gym(1);
     }
 
-    List<BotResponse> bots(int count, BotScoreMode scoreMode) {
+    List<BotResponse> bots(int count, BotResultMode resultMode) {
         return botService.create(gymId,
-                new BotCreateRequest(count, Gender.MALE, Grade.C, List.of(GameMode.ANY), scoreMode)).bots();
+                new BotCreateRequest(count, Gender.MALE, Grade.C, List.of(GameMode.ANY), resultMode)).bots();
     }
 
     String checkInStatus(Long userId) {
@@ -87,9 +88,11 @@ class BotTest {
         return jdbc.sql("select status from games where id = :g").param("g", gameId).query(String.class).single();
     }
 
-    List<ScoreRequest> submissions(Long gameId) {
-        return jdbc.sql("select team_a_score, team_b_score from score_submissions where game_id = :g")
-                .param("g", gameId).query((rs, i) -> new ScoreRequest(rs.getInt(1), rs.getInt(2))).list();
+    /** 고른 승패를 "이긴 팀"으로 바꾼 것 (고른 사람만) */
+    List<Team> reportedWinners(Long gameId) {
+        return jdbc.sql("select team, reported_result from game_players where game_id = :g and reported_result is not null")
+                .param("g", gameId)
+                .query((rs, i) -> GameResult.valueOf(rs.getString(2)).winnerFor(Team.valueOf(rs.getString(1)))).list();
     }
 
     Instant afterDelay() {
@@ -101,7 +104,7 @@ class BotTest {
         List<BotResponse> bots = bots(3, null);
 
         assertThat(bots).hasSize(3).allSatisfy(bot -> {
-            assertThat(bot.scoreMode()).isEqualTo(BotScoreMode.AGREE);
+            assertThat(bot.resultMode()).isEqualTo(BotResultMode.AGREE);
             assertThat(bot.mmr()).isEqualTo(1200);
             assertThat(checkInStatus(bot.userId())).isEqualTo("QUEUED");
             String email = jdbc.sql("select email from users where id = :u").param("u", bot.userId())
@@ -140,19 +143,18 @@ class BotTest {
     }
 
     @Test
-    void AGREE_봇_네_명은_지연_뒤_같은_점수를_내서_확정되고_다시_대기열로_간다() {
-        List<BotResponse> bots = bots(4, BotScoreMode.AGREE);
+    void AGREE_봇_네_명은_지연_뒤_같은_승패를_골라_확정되고_다시_대기열로_간다() {
+        List<BotResponse> bots = bots(4, BotResultMode.AGREE);
         matchingService.run(gymId);   // 실제로는 커밋 후 MatchingRequestedEvent로 실행
         Long gameId = gameOf(bots.getFirst().userId());
         assertThat(gameStatus(gameId)).isEqualTo("IN_PROGRESS");
 
-        botRunner.submitScores(clock.instant());   // 아직 지연 전
-        assertThat(submissions(gameId)).isEmpty();
+        botRunner.reportResults(clock.instant());   // 아직 지연 전
+        assertThat(reportedWinners(gameId)).isEmpty();
 
-        botRunner.submitScores(afterDelay());
-        List<ScoreRequest> scores = submissions(gameId);
-        assertThat(scores).hasSize(4).containsOnly(scores.getFirst());
-        assertThat(ScoreRule.isValid(scores.getFirst().teamAScore(), scores.getFirst().teamBScore())).isTrue();
+        botRunner.reportResults(afterDelay());
+        List<Team> winners = reportedWinners(gameId);
+        assertThat(winners).hasSize(4).containsOnly(winners.getFirst());
         assertThat(gameStatus(gameId)).isEqualTo("CONFIRMED");
 
         assertThat(bots).allSatisfy(bot -> assertThat(checkInStatus(bot.userId())).isEqualTo("RESTING"));
@@ -161,50 +163,51 @@ class BotTest {
     }
 
     @Test
-    void AGREE_봇은_사람이_먼저_낸_점수를_따라간다() {
+    void AGREE_봇은_사람이_먼저_고른_결과를_따라간다() {
         Long human = fixture.checkedIn(gymId, Gender.FEMALE, Grade.C);
         queueService.enqueue(human, new QueueRequest(List.of(GameMode.ANY)));
-        bots(3, BotScoreMode.AGREE);
+        bots(3, BotResultMode.AGREE);
         matchingService.run(gymId);
         Long gameId = gameOf(human);
+        Team humanTeam = jdbc.sql("select team from game_players where game_id = :g and user_id = :u")
+                .param("g", gameId).param("u", human).query((rs, i) -> Team.valueOf(rs.getString(1))).single();
 
-        gameResultService.submit(human, gameId, new ScoreRequest(21, 15));
-        botRunner.submitScores(afterDelay());
+        gameResultService.report(human, gameId, new ResultRequest(GameResult.LOSS));
+        botRunner.reportResults(afterDelay());
 
-        assertThat(submissions(gameId)).hasSize(4).containsOnly(new ScoreRequest(21, 15));
+        assertThat(reportedWinners(gameId)).hasSize(4).containsOnly(humanTeam.opponent());
         assertThat(gameStatus(gameId)).isEqualTo("CONFIRMED");
     }
 
     @Test
-    void RANDOM_봇은_각자_유효한_무작위_점수를_낸다() {
-        List<BotResponse> bots = bots(4, BotScoreMode.RANDOM);
+    void RANDOM_봇은_각자_무작위로_고른다() {
+        List<BotResponse> bots = bots(4, BotResultMode.RANDOM);
         matchingService.run(gymId);
         Long gameId = gameOf(bots.getFirst().userId());
 
-        botRunner.submitScores(afterDelay());
+        botRunner.reportResults(afterDelay());
 
-        assertThat(submissions(gameId)).hasSize(4)
-                .allSatisfy(score -> assertThat(ScoreRule.isValid(score.teamAScore(), score.teamBScore())).isTrue());
-        assertThat(gameStatus(gameId)).isIn("CONFIRMED", "DISPUTED");   // 우연히 모두 같으면 확정
+        assertThat(reportedWinners(gameId)).hasSize(4);
+        assertThat(gameStatus(gameId)).isIn("CONFIRMED", "VOIDED");   // 우연히 모두 맞으면 확정
     }
 
     @Test
-    void NONE_봇은_점수를_내지_않는다() {
-        List<BotResponse> bots = bots(4, BotScoreMode.NONE);
+    void NONE_봇은_고르지_않는다() {
+        List<BotResponse> bots = bots(4, BotResultMode.NONE);
         matchingService.run(gymId);
         Long gameId = gameOf(bots.getFirst().userId());
 
-        botRunner.submitScores(afterDelay());
+        botRunner.reportResults(afterDelay());
 
-        assertThat(submissions(gameId)).isEmpty();
+        assertThat(reportedWinners(gameId)).isEmpty();
         assertThat(gameStatus(gameId)).isEqualTo("IN_PROGRESS");
     }
 
     @Test
     void 봇_내보내기는_대기_중인_봇만_체크아웃하고_게임_중인_봇은_건너뛴다() {
-        List<BotResponse> playing = bots(4, BotScoreMode.NONE);
+        List<BotResponse> playing = bots(4, BotResultMode.NONE);
         matchingService.run(gymId);           // 코트 1개 → 4명 게임 중
-        List<BotResponse> waiting = bots(2, BotScoreMode.NONE);
+        List<BotResponse> waiting = bots(2, BotResultMode.NONE);
 
         BotRemoveResponse result = botService.removeAll(gymId);
 
@@ -221,11 +224,11 @@ class BotTest {
 
         mockMvc.perform(post("/api/v1/dev/gyms/{gymId}/bots", gymId).header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"count\": 2, \"gender\": \"FEMALE\", \"scoreMode\": \"RANDOM\"}"))
+                        .content("{\"count\": 2, \"gender\": \"FEMALE\", \"resultMode\": \"RANDOM\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.bots.length()").value(2))
                 .andExpect(jsonPath("$.bots[0].gender").value("FEMALE"))
-                .andExpect(jsonPath("$.bots[0].scoreMode").value("RANDOM"));
+                .andExpect(jsonPath("$.bots[0].resultMode").value("RANDOM"));
 
         for (String body : List.of("{\"count\": 0}", "{\"count\": 21}", "{}")) {
             mockMvc.perform(post("/api/v1/dev/gyms/{gymId}/bots", gymId).header("Authorization", token)

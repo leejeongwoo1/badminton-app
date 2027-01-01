@@ -43,30 +43,29 @@ public interface GameRepository extends JpaRepository<Game, Long> {
     @Query("select g.gymId from Game g where g.id = :id")
     Optional<Long> findGymIdById(@Param("id") Long id);
 
-    /** 게임 행 잠금 (점수 제출·수정·확정을 게임마다 하나씩) */
+    /** 게임 행 잠금 (승패 제출·확정을 게임마다 하나씩) */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select g from Game g where g.id = :id")
     Optional<Game> lockById(@Param("id") Long id);
 
-    /** 첫 점수 제출 = 게임 종료: IN_PROGRESS → COLLECTING_SCORES */
+    /** 처음 고른 승패 = 게임 종료: IN_PROGRESS → ENDED */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
-            update Game g set g.status = io.github.leejeongwoo1.badminton.game.GameStatus.COLLECTING_SCORES, g.endedAt = :now
+            update Game g set g.status = io.github.leejeongwoo1.badminton.game.GameStatus.ENDED, g.endedAt = :now
              where g.id = :id and g.status = io.github.leejeongwoo1.badminton.game.GameStatus.IN_PROGRESS
             """)
     int end(@Param("id") Long id, @Param("now") Instant now);
 
-    /** 결과 확정: (COLLECTING_SCORES | DISPUTED) → CONFIRMED + 최종 점수 */
+    /** 결과 확정: ENDED → CONFIRMED + 이긴 팀 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update Game g
-               set g.status = io.github.leejeongwoo1.badminton.game.GameStatus.CONFIRMED, g.confirmedAt = :now, g.teamAScore = :a, g.teamBScore = :b
-             where g.id = :id and g.status in (io.github.leejeongwoo1.badminton.game.GameStatus.COLLECTING_SCORES, io.github.leejeongwoo1.badminton.game.GameStatus.DISPUTED)
+               set g.status = io.github.leejeongwoo1.badminton.game.GameStatus.CONFIRMED, g.confirmedAt = :now, g.winnerTeam = :winner
+             where g.id = :id and g.status = io.github.leejeongwoo1.badminton.game.GameStatus.ENDED
             """)
-    int confirm(@Param("id") Long id, @Param("a") int teamAScore, @Param("b") int teamBScore,
-                @Param("now") Instant now);
+    int confirm(@Param("id") Long id, @Param("winner") Team winner, @Param("now") Instant now);
 
-    /** 그 밖의 상태 전이 (DISPUTED, VOIDED, CANCELLED): 지금 상태가 from 중 하나일 때만 */
+    /** 그 밖의 상태 전이 (VOIDED, CANCELLED): 지금 상태가 from 중 하나일 때만 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update Game g set g.status = :to where g.id = :id and g.status in :from")
     int transition(@Param("id") Long id, @Param("from") Collection<GameStatus> from, @Param("to") GameStatus to);
@@ -89,4 +88,13 @@ public interface GameRepository extends JpaRepository<Game, Long> {
             """)
     List<Game> findRecentByPlayer(@Param("userId") Long userId, @Param("since") Instant since,
                                   @Param("statuses") Collection<GameStatus> statuses, Pageable pageable);
+
+    /** 승패를 모으는 중(ENDED)인데 이 사용자가 아직 안 고른 게임, 최근 종료 순 (/me/current의 pendingResultGameId) */
+    @Query("""
+            select g.id from Game g, GamePlayer p
+             where p.gameId = g.id and p.userId = :userId and g.matchedAt >= :since
+               and g.status = io.github.leejeongwoo1.badminton.game.GameStatus.ENDED and p.reportedResult is null
+             order by g.endedAt desc, g.id desc
+            """)
+    List<Long> findPendingResultGameIds(@Param("userId") Long userId, @Param("since") Instant since, Pageable pageable);
 }

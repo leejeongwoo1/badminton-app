@@ -15,11 +15,13 @@ import io.github.leejeongwoo1.badminton.auth.AccessTokenIssuer;
 import io.github.leejeongwoo1.badminton.auth.RefreshTokenRepository;
 import io.github.leejeongwoo1.badminton.checkin.CheckInService;
 import io.github.leejeongwoo1.badminton.game.GamePlayer;
+import io.github.leejeongwoo1.badminton.game.GameResult;
+import io.github.leejeongwoo1.badminton.game.Team;
+import io.github.leejeongwoo1.badminton.game.dto.ResultRequest;
 import io.github.leejeongwoo1.badminton.game.GamePlayerRepository;
 import io.github.leejeongwoo1.badminton.game.GameRepository;
 import io.github.leejeongwoo1.badminton.game.GameResultService;
 import io.github.leejeongwoo1.badminton.game.GameStatus;
-import io.github.leejeongwoo1.badminton.game.dto.ScoreRequest;
 import io.github.leejeongwoo1.badminton.gym.GymManager;
 import io.github.leejeongwoo1.badminton.gym.GymManagerRepository;
 import io.github.leejeongwoo1.badminton.matching.MatchingService;
@@ -212,8 +214,9 @@ class AccountDeletionApiTest {
         Long checkInId = checkInService.getCurrent(users.get(0)).checkInId();
         Long gameId = queueEntryRepository.findFirstByCheckInIdAndStatusOrderByIdDesc(checkInId, QueueEntryStatus.MATCHED)
                 .orElseThrow().getGameId();
-        for (Long id : users) {
-            gameResultService.submit(id, gameId, new ScoreRequest(21, 15));
+        for (GamePlayer p : gamePlayerRepository.findByGameId(gameId)) {   // 모두 "A팀 승"으로
+            gameResultService.report(p.getUserId(), gameId,
+                    new ResultRequest(p.getTeam() == Team.A ? GameResult.WIN : GameResult.LOSS));
         }
         assertThat(gameRepository.findById(gameId).orElseThrow().getStatus()).isEqualTo(GameStatus.CONFIRMED);
 

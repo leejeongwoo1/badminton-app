@@ -219,7 +219,7 @@
       </root>
     </mxGraphModel>
   </diagram>
-  <diagram name="2. 게임 → 점수 제출 → 코트 반납" id="s2">
+  <diagram name="2. 게임 → 승패 고르기 → 코트 반납" id="s2">
     <mxGraphModel dx="770" dy="663" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1380" pageHeight="1256" math="0" shadow="0">
       <root>
         <mxCell id="0" />
@@ -296,19 +296,19 @@
         <mxCell id="s2_11" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=10;align=left;spacingLeft=6;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;" value="… (불참 신고가 없으면) 게임 진행, 약 15~20분 …" vertex="1">
           <mxGeometry height="26" width="1090" x="90" y="414" as="geometry" />
         </mxCell>
-        <mxCell id="s2_12" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="POST /games/{id}/scores 21:18">
+        <mxCell id="s2_12" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="POST /games/{id}/result {WIN}">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="110" y="464" as="sourcePoint" />
             <mxPoint x="530" y="464" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s2_13" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="POST /games/{id}/scores 21:18 (거의 동시)">
+        <mxCell id="s2_13" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="POST /games/{id}/result {LOSS} (거의 동시)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="320" y="498" as="sourcePoint" />
             <mxPoint x="530" y="498" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s2_14" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="[요청1] UPDATE game → COLLECTING_SCORES, ended_at&lt;br&gt;WHERE status = IN_PROGRESS">
+        <mxCell id="s2_14" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="[요청1] UPDATE game → ENDED, ended_at WHERE status = IN_PROGRESS">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="530" y="532" as="sourcePoint" />
             <mxPoint x="1160" y="532" as="targetPoint" />
@@ -332,7 +332,7 @@
             <mxPoint x="530" y="634" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s2_18" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=10;align=left;spacingLeft=6;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;" value="1행을 바꾼 요청만 &#39;게임 종료&#39; 처리를 한다.&lt;br&gt;0행이어도 에러가 아니라 점수 제출만 저장 (4명 모두 제출 가능)" vertex="1">
+        <mxCell id="s2_18" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=10;align=left;spacingLeft=6;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;" value="1행을 바꾼 요청만 '게임 종료' 처리를 한다. 0행이어도 에러가 아니라 승패만 저장 (4명 모두 1번씩 고를 수 있음, 점수는 없음)" vertex="1">
           <mxGeometry height="42" width="670" x="510" y="654" as="geometry" />
         </mxCell>
         <mxCell id="s2_19" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="court → AVAILABLE">
@@ -341,7 +341,7 @@
             <mxPoint x="1160" y="758" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s2_20" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="참가자 4명 → AWAITING_RESULT">
+        <mxCell id="s2_20" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="참가자 4명 → RESTING (안 고른 사람도 바로 다시 매칭 가능)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="530" y="792" as="sourcePoint" />
             <mxPoint x="1160" y="792" as="targetPoint" />
@@ -353,7 +353,7 @@
             <mxPoint x="740" y="826" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s2_22" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="SCORE_REQUEST (아직 안 낸 참가자)">
+        <mxCell id="s2_22" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="GAME_ENDED (나머지 3명 → 결과 시트)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="530" y="860" as="sourcePoint" />
             <mxPoint x="950" y="860" as="targetPoint" />
@@ -365,25 +365,25 @@
         <mxCell id="s2_24" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[게임을 종료시킨 요청 (1행 변경)일 때만]" vertex="1">
           <mxGeometry height="22" width="750" x="497" y="720" as="geometry" />
         </mxCell>
-        <mxCell id="s2_25" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="INSERT score_submission (요청1, 요청2 각각)">
+        <mxCell id="s2_25" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="UPDATE game_players.reported_result WHERE reported_result IS NULL (요청1, 요청2 각각)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="530" y="904" as="sourcePoint" />
             <mxPoint x="1160" y="904" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s2_26" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="제출자 본인 → RESTING">
+        <mxCell id="s2_26" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="4명 다 골랐으면 바로 판정 (시퀀스 3과 같은 처리)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="530" y="938" as="sourcePoint" />
             <mxPoint x="1160" y="938" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s2_27" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" value="201 (결과 확정은 10분 뒤)">
+        <mxCell id="s2_27" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" value="200 ENDED (판정은 4명 다 고르거나 10분 뒤)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="530" y="972" as="sourcePoint" />
             <mxPoint x="110" y="972" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s2_28" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" value="201">
+        <mxCell id="s2_28" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" value="200">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="530" y="1006" as="sourcePoint" />
             <mxPoint x="320" y="1006" as="targetPoint" />
@@ -433,7 +433,7 @@
         <mxCell id="s3_L3" parent="1" style="shape=umlLifeline;perimeter=lifelinePerimeter;whiteSpace=wrap;html=1;container=0;dropTarget=0;collapsible=0;recursiveResize=0;outlineConnect=0;portConstraint=eastwest;size=46;fontStyle=1;" value="DB" vertex="1">
           <mxGeometry height="838" width="140" x="670" y="30" as="geometry" />
         </mxCell>
-        <mxCell id="s3_1" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="COLLECTING_SCORES &amp; ended_at + 10분 지난 게임 조회">
+        <mxCell id="s3_1" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="ENDED &amp; ended_at + 10분 지난 게임 조회">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="110" y="144" as="sourcePoint" />
             <mxPoint x="740" y="144" as="targetPoint" />
@@ -445,19 +445,19 @@
             <mxPoint x="110" y="178" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s3_3" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="score_submissions 조회">
+        <mxCell id="s3_3" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="game_players.reported_result 조회">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="110" y="250" as="sourcePoint" />
             <mxPoint x="740" y="250" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s3_4" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" value="제출된 점수들">
+        <mxCell id="s3_4" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=open;endFill=0;dashed=1;fontSize=11;" value="고른 승패 (팀 기준 &quot;이긴 팀&quot;으로 변환)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="740" y="284" as="sourcePoint" />
             <mxPoint x="110" y="284" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s3_5" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="game → CONFIRMED WHERE status = COLLECTING_SCORES">
+        <mxCell id="s3_5" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="game → CONFIRMED, winner_team WHERE status = ENDED">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="110" y="356" as="sourcePoint" />
             <mxPoint x="740" y="356" as="targetPoint" />
@@ -487,13 +487,13 @@
             <mxPoint x="530" y="492" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s3_10" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="game → DISPUTED">
+        <mxCell id="s3_10" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="game → VOIDED (MMR 반영 안 함)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="110" y="548" as="sourcePoint" />
             <mxPoint x="740" y="548" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s3_11" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="SCORE_MISMATCH (입력자에게)">
+        <mxCell id="s3_11" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="(푸시 없음)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="110" y="582" as="sourcePoint" />
             <mxPoint x="530" y="582" as="targetPoint" />
@@ -508,7 +508,7 @@
         <mxCell id="s3_13" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=56;height=22;fontStyle=1;fillColor=none;" value="alt" vertex="1">
           <mxGeometry height="348" width="764" x="43" y="318" as="geometry" />
         </mxCell>
-        <mxCell id="s3_14" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[입력값 모두 같음]" vertex="1">
+        <mxCell id="s3_14" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[고른 결과가 모두 같음 (1건 이상)]" vertex="1">
           <mxGeometry height="22" width="694" x="105" y="318" as="geometry" />
         </mxCell>
         <mxCell id="s3_15" edge="1" parent="1" style="html=1;endArrow=none;dashed=1;dashPattern=6 4;" value="">
@@ -517,7 +517,7 @@
             <mxPoint x="807" y="516" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s3_16" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[입력값이 다름]" vertex="1">
+        <mxCell id="s3_16" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[고른 결과가 다름]" vertex="1">
           <mxGeometry height="20" width="748" x="51" y="517" as="geometry" />
         </mxCell>
         <mxCell id="s3_17" edge="1" parent="1" style="html=1;endArrow=none;dashed=1;dashPattern=6 4;" value="">
@@ -526,10 +526,10 @@
             <mxPoint x="807" y="606" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s3_18" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[입력 0건]" vertex="1">
+        <mxCell id="s3_18" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[고른 사람 0명]" vertex="1">
           <mxGeometry height="20" width="748" x="51" y="607" as="geometry" />
         </mxCell>
-        <mxCell id="s3_19" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="AWAITING_RESULT 참가자 → RESTING (다시 매칭 가능)">
+        <mxCell id="s3_19" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="(참가자는 게임 끝에 이미 RESTING)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="110" y="682" as="sourcePoint" />
             <mxPoint x="740" y="682" as="targetPoint" />
@@ -541,7 +541,7 @@
         <mxCell id="s3_21" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[게임마다]" vertex="1">
           <mxGeometry height="22" width="722" x="91" y="212" as="geometry" />
         </mxCell>
-        <mxCell id="s3_22" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="DISPUTED &amp; ended_at + 20분 → 일치면 CONFIRMED, 아니면 VOIDED">
+        <mxCell id="s3_22" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="4명이 다 고른 게임은 승패 제출 때 바로 판정됨 (불일치 수정 대기 없음)">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="110" y="726" as="sourcePoint" />
             <mxPoint x="740" y="726" as="targetPoint" />

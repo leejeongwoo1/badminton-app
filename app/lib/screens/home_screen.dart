@@ -15,7 +15,7 @@ import 'my_info_screen.dart';
 
 /// 앱의 맨 아래 화면: 하단 탭 3개 (주변 체육관 / 내 게임 / 내 정보). 로그인 전(둘러보기)에도 같은 화면이다.
 /// - 주변 체육관: 첫 화면 [GymListScreen]. 로그인 없이 볼 수 있다
-/// - 내 게임: 체크인한 체육관의 매칭·게임·점수 ([CheckedInScreen]). 체크인하면 자동으로 이 탭으로, 체크아웃하면 주변 체육관으로
+/// - 내 게임: 체크인한 체육관의 매칭·게임·결과 ([CheckedInScreen]). 체크인하면 자동으로 이 탭으로, 체크아웃하면 주변 체육관으로
 /// - 내 정보: [MyInfoScreen]
 /// 로그인 전에 내 게임·내 정보를 누르면 로그인 화면부터 띄운다.
 ///
@@ -43,8 +43,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _loadSeq = 0;
 
   /// 이 상태면 화면이 켜져 있는 동안 주기적으로 새로 읽는다
-  static const _activeStatuses = {'QUEUED', 'MATCHED', 'PLAYING', 'AWAITING_RESULT'};
-  static const _openResults = {'COLLECTING_SCORES', 'DISPUTED'};
+  static const _activeStatuses = {'QUEUED', 'MATCHED', 'PLAYING'};
+
+  /// 마지막 게임이 승패를 모으는 중이면 확정·무효가 될 때까지 새로 읽는다
+  static const _openResults = {'ENDED'};
 
   AppServices get _services => widget.services;
   bool get _loggedIn => _services.auth.status == AuthStatus.loggedIn;

@@ -26,7 +26,7 @@ public class GameQueryService {
 
     private final GameRepository gameRepository;
     private final GamePlayerRepository gamePlayerRepository;
-    private final ScoreSubmissionRepository scoreSubmissionRepository;
+    private final GameResultService gameResultService;
     private final CourtRepository courtRepository;
     private final UserRepository userRepository;
 
@@ -41,18 +41,14 @@ public class GameQueryService {
         Map<Long, String> nicknames = nicknames(players);
         boolean confirmed = game.getStatus() == GameStatus.CONFIRMED;
         Function<GamePlayer, GameDetailResponse.Player> view = p -> new GameDetailResponse.Player(
-                p.getUserId(), nicknames.get(p.getUserId()), p.isNoShow(), p.getMmrBefore(), p.getMmrAfter());
-
-        List<GameDetailResponse.Submission> submissions = scoreSubmissionRepository.findByGameId(gameId).stream()
-                .sorted(Comparator.comparing(ScoreSubmission::getSubmittedAt))
-                .map(s -> new GameDetailResponse.Submission(s.getUserId(), s.getTeamAScore(), s.getTeamBScore(),
-                        s.getUpdatedAt()))
-                .toList();
+                p.getUserId(), nicknames.get(p.getUserId()), p.isNoShow(), p.getReportedResult(),
+                p.getMmrBefore(), p.getMmrAfter());
 
         return new GameDetailResponse(game.getId(), game.getMode(), game.getStatus(), courtNumber(game),
-                game.getStartedAt(), game.getEndedAt(), GameResultService.deadline(game.getStatus(), game.getEndedAt()),
-                confirmed ? game.getTeamAScore() : null, confirmed ? game.getTeamBScore() : null,
-                team(players, Team.A, view), team(players, Team.B, view), submissions);
+                game.getStartedAt(), game.getEndedAt(),
+                game.getStatus() == GameStatus.ENDED ? gameResultService.resultDeadline(game) : null,
+                confirmed ? game.getWinnerTeam() : null,
+                team(players, Team.A, view), team(players, Team.B, view));
     }
 
     /** /me/current용 요약 (참가 여부는 호출하는 쪽에서 이미 확인) */

@@ -8,48 +8,39 @@ import 'support/fakes.dart';
 
 const loggedIn = Tokens(accessToken: 'access', refreshToken: 'refresh');
 
-/// 나(userId 1)는 B팀. A팀 = 철수·영수, B팀 = 나·민수
+/// 나(userId 1)는 B팀. A팀 = 철수·영수, B팀 = 나·민수. [results]는 userId → 'WIN'/'LOSS' (고른 결과)
 Map<String, dynamic> gameJson({
   int id = 301,
   String status = 'IN_PROGRESS',
   int? court = 2,
   Duration startedAgo = const Duration(minutes: 5),
-  List<Map<String, dynamic>> submissions = const [],
-  int? teamAScore,
-  int? teamBScore,
+  Map<int, String> results = const {},
+  String? winnerTeam,
   bool confirmed = false,
 }) {
   Map<String, dynamic> p(int id, String name, int before, int after) => {
     'userId': id,
     'nickname': name,
     'noShow': false,
+    'result': results[id],
     'mmrBefore': confirmed ? before : null,
     'mmrAfter': confirmed ? after : null,
   };
+  final started = DateTime.now().toUtc().subtract(startedAgo);
+  final ended = status == 'IN_PROGRESS' || status == 'WAITING_COURT' ? null : started.add(const Duration(minutes: 3));
   return {
     'gameId': id,
     'mode': 'MEN_DOUBLES',
     'status': status,
     'courtNumber': court,
-    'startedAt': court == null ? null : DateTime.now().toUtc().subtract(startedAgo).toIso8601String(),
-    'endedAt': null,
-    'resultDeadline': status == 'COLLECTING_SCORES' || status == 'DISPUTED'
-        ? DateTime.now().toUtc().add(const Duration(minutes: 7, seconds: 30)).toIso8601String()
-        : null,
-    'teamAScore': teamAScore,
-    'teamBScore': teamBScore,
+    'startedAt': court == null ? null : started.toIso8601String(),
+    'endedAt': ended?.toIso8601String(),
+    'resultDeadline': status == 'ENDED' ? ended!.add(const Duration(minutes: 10)).toIso8601String() : null,
+    'winnerTeam': winnerTeam,
     'teamA': [p(2, '철수', 1200, 1184), p(3, '영수', 1200, 1184)],
     'teamB': [p(1, '나', 1200, 1216), p(4, '민수', 1200, 1216)],
-    'submissions': [...submissions],
   };
 }
-
-Map<String, dynamic> submission(int userId, int a, int b) => {
-  'userId': userId,
-  'teamAScore': a,
-  'teamBScore': b,
-  'updatedAt': '2026-12-24T02:00:00Z',
-};
 
 FakeServer checkedIn({String status = 'RESTING'}) => FakeServer()
   ..gyms = [gymJson(1, '우리체육관', distanceM: 100)]
@@ -143,40 +134,56 @@ void main() {
     expect(find.text('철수'), findsOneWidget);
   });
 
-  testWidgets('게임 중: 코트·팀 표시, 체크아웃 막힘 → 점수 입력(우리 팀 기준)하면 A/B팀 점수로 보내고 결과 확인 중으로', (tester) async {
+  testWidgets('매칭 4: 큰 코트 번호·팀 → 게임 끝 → 이겼어요 고르면 WIN을 보내고 휴식으로', (tester) async {
     final server = playing();
     await pumpApp(tester, savedTokens: loggedIn, server: server);
 
-    expect(find.text('2번 코트에서 게임 중'), findsOneWidget);
-    expect(find.text('남복 · 5분째'), findsOneWidget);
-    expect(tester.widget<OutlinedButton>(find.widgetWithText(OutlinedButton, '게임 중에는 나갈 수 없어요')).onPressed, isNull);
+    expect(find.text('코트 배정 완료! 게임 시작'), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('지금 바로 이동해 주세요 · 남자 복식'), findsOneWidget);
+    expect(find.text('나 (나)'), findsOneWidget);
+    expect(find.text('철수'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, '체크아웃'), findsNothing); // 게임 중엔 나가기 없음
 
-    await tester.tap(find.widgetWithText(FilledButton, '게임 끝 · 점수 입력'));
+    await tester.tap(find.widgetWithText(FilledButton, '게임 끝'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, '우리 팀 (나·민수)'), '21');
-    await tester.enterText(find.widgetWithText(TextField, '상대 팀 (철수·영수)'), '18');
-    await tester.tap(find.widgetWithText(FilledButton, '제출'));
+    expect(find.text('우리 팀 결과는?'), findsOneWidget);
+    expect(find.text('2번 코트 · 5분'), findsOneWidget);
+    expect(server.calls, isNot(contains('POST /games/301/result'))); // 시트만 열림, 아직 안 끝남
+
+    await tester.tap(find.widgetWithText(FilledButton, '이겼어요'));
     await tester.pumpAndSettle();
 
-    expect(server.lastBody('POST /games/301/scores'), {'teamAScore': 18, 'teamBScore': 21}); // 나는 B팀
-    expect(find.text('휴식 중'), findsOneWidget); // 점수를 내면 바로 다음 매칭 가능
-    expect(find.text('다른 참가자 확인 중 · 8분 남음'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, '내 점수 수정'), findsOneWidget);
+    expect(server.lastBody('POST /games/301/result'), {'result': 'WIN'});
+    expect(find.text('휴식 중'), findsOneWidget); // 바로 다음 매칭 가능
+    expect(find.text('다른 참가자 결과를 모으는 중이에요'), findsOneWidget);
   });
 
-  testWidgets('점수 규칙에 안 맞으면 창을 닫지 않고 서버 메시지를 보여 준다', (tester) async {
-    final server = playing()..scoreError = {'code': 'INVALID_SCORE', 'message': '점수가 배드민턴 규칙에 맞지 않아요.'};
+  testWidgets('게임 끝을 잘못 눌렀으면 아직 안 끝났어요로 닫는다 (아무것도 안 보냄)', (tester) async {
+    final server = playing();
     await pumpApp(tester, savedTokens: loggedIn, server: server);
 
-    await tester.tap(find.widgetWithText(FilledButton, '게임 끝 · 점수 입력'));
+    await tester.tap(find.widgetWithText(FilledButton, '게임 끝'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, '우리 팀 (나·민수)'), '21');
-    await tester.enterText(find.widgetWithText(TextField, '상대 팀 (철수·영수)'), '20');
-    await tester.tap(find.widgetWithText(FilledButton, '제출'));
+    await tester.tap(find.widgetWithText(TextButton, '아직 안 끝났어요'));
     await tester.pumpAndSettle();
 
-    expect(find.text('점수가 배드민턴 규칙에 맞지 않아요.'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, '제출'), findsOneWidget);
+    expect(find.text('우리 팀 결과는?'), findsNothing);
+    expect(find.text('코트 배정 완료! 게임 시작'), findsOneWidget);
+    expect(server.calls.where((c) => c.startsWith('POST /games/301/result')), isEmpty);
+  });
+
+  testWidgets('서버가 거절하면 시트를 닫지 않고 메시지를 보여 준다', (tester) async {
+    final server = playing()..resultError = {'code': 'ALREADY_SUBMITTED', 'message': '이미 결과를 골랐어요.'};
+    await pumpApp(tester, savedTokens: loggedIn, server: server);
+
+    await tester.tap(find.widgetWithText(FilledButton, '게임 끝'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(OutlinedButton, '졌어요'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('이미 결과를 골랐어요.'), findsOneWidget);
+    expect(find.text('우리 팀 결과는?'), findsOneWidget);
   });
 
   testWidgets('불참 신고는 시작 3분 전엔 막힌다', (tester) async {
@@ -185,7 +192,8 @@ void main() {
       savedTokens: loggedIn,
       server: playing(startedAgo: const Duration(minutes: 1)),
     );
-    expect(tester.widget<TextButton>(find.widgetWithText(TextButton, '불참 신고 (시작 3분 뒤부터)')).onPressed, isNull);
+    final link = find.widgetWithText(TextButton, '상대가 안 왔나요? 게임 시작 3분 후 신고할 수 있어요');
+    expect(tester.widget<TextButton>(link).onPressed, isNull);
   });
 
   testWidgets('불참 신고: 3~10분 사이엔 안 온 사람을 골라 신고 → 나는 다시 대기', (tester) async {
@@ -205,59 +213,51 @@ void main() {
     expect(find.text('매칭 상대를 찾는 중'), findsOneWidget); // 나머지는 다시 대기
   });
 
-  testWidgets('다른 사람이 먼저 점수를 냈으면: 그 점수를 보여 주고, 같은 점수가 미리 채워진 채로 제출', (tester) async {
-    final server = checkedIn(status: 'AWAITING_RESULT')
-      ..pendingResultGameId = 301
-      ..games[301] = gameJson(status: 'COLLECTING_SCORES', submissions: [submission(2, 21, 15)]);
-    server.game = server.games[301];
-    await pumpApp(tester, savedTokens: loggedIn, server: server);
-
-    expect(find.text('게임이 끝났어요'), findsOneWidget);
-    expect(find.text('점수를 입력해 주세요 · 8분 남음'), findsOneWidget);
-    expect(find.text('15 : 21'), findsOneWidget); // 철수가 낸 점수, 우리 팀 기준
-
-    await tester.tap(find.widgetWithText(FilledButton, '점수 입력'));
-    await tester.pumpAndSettle();
-    expect(find.widgetWithText(TextField, '15'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, '제출'));
-    await tester.pumpAndSettle();
-
-    expect(server.lastBody('POST /games/301/scores'), {'teamAScore': 21, 'teamBScore': 15});
-    expect(find.text('휴식 중'), findsOneWidget);
-  });
-
-  testWidgets('점수가 다르면(불일치): 모두의 점수를 보여 주고 내 점수를 PUT으로 수정', (tester) async {
+  testWidgets('다른 사람이 게임을 끝내면 결과 시트가 자동으로 뜨고, 닫아도 카드에서 다시 고를 수 있다', (tester) async {
     final server = checkedIn()
-      ..lastGame = {'gameId': 301, 'status': 'DISPUTED'}
-      ..games[301] = gameJson(status: 'DISPUTED', submissions: [submission(2, 21, 15), submission(1, 15, 21)]);
+      ..pendingResultGameId = 301
+      ..lastGame = {'gameId': 301, 'status': 'ENDED'}
+      ..games[301] = gameJson(status: 'ENDED', results: {2: 'WIN'});
     await pumpApp(tester, savedTokens: loggedIn, server: server);
 
-    expect(find.text('점수가 서로 달라요 · 8분 남음'), findsOneWidget);
-    expect(find.text('15 : 21'), findsOneWidget); // 철수
-    expect(find.text('21 : 15'), findsOneWidget); // 나
+    expect(find.text('우리 팀 결과는?'), findsOneWidget);
+    expect(find.text('2번 코트 · 3분'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '아직 안 끝났어요'));
+    await tester.pumpAndSettle();
+    expect(find.text('우리 팀 결과는?'), findsNothing);
 
-    await tester.ensureVisible(find.widgetWithText(FilledButton, '내 점수 수정'));
+    // 휴식 중(바로 매칭 가능)이고, 지난 게임 카드에서 다시 연다
+    expect(find.text('휴식 중'), findsOneWidget);
+    expect(find.text('지난 게임 결과를 골라 주세요'), findsOneWidget);
+    await tester.ensureVisible(find.widgetWithText(FilledButton, '결과 고르기'));
+    await tester.tap(find.widgetWithText(FilledButton, '결과 고르기'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '내 점수 수정'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, '우리 팀 (나·민수)'), '15');
-    await tester.enterText(find.widgetWithText(TextField, '상대 팀 (철수·영수)'), '21');
-    await tester.tap(find.widgetWithText(FilledButton, '제출'));
+    await tester.tap(find.widgetWithText(OutlinedButton, '졌어요'));
     await tester.pumpAndSettle();
 
-    expect(server.lastBody('PUT /games/301/scores/me'), {'teamAScore': 21, 'teamBScore': 15});
-    expect(server.calls, isNot(contains('POST /games/301/scores')));
+    expect(server.lastBody('POST /games/301/result'), {'result': 'LOSS'});
+    expect(find.text('다른 참가자 결과를 모으는 중이에요'), findsOneWidget);
   });
 
-  testWidgets('확정된 지난 게임: 우리 팀 기준 점수와 승패, MMR 변화', (tester) async {
+  testWidgets('확정된 지난 게임: 승패와 MMR 변화 (점수 없음)', (tester) async {
     final server = checkedIn()
       ..lastGame = {'gameId': 301, 'status': 'CONFIRMED'}
-      ..games[301] = gameJson(status: 'CONFIRMED', teamAScore: 18, teamBScore: 21, confirmed: true);
+      ..games[301] = gameJson(status: 'CONFIRMED', winnerTeam: 'B', confirmed: true);
     await pumpApp(tester, savedTokens: loggedIn, server: server);
 
-    expect(find.text('21 : 18 승리!'), findsOneWidget);
+    expect(find.text('지난 게임 승리!'), findsOneWidget);
     expect(find.text('MMR 1200 → 1216 (+16)'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, '내 점수 수정'), findsNothing);
+    expect(find.widgetWithText(FilledButton, '결과 고르기'), findsNothing);
+  });
+
+  testWidgets('승패가 안 맞아 무효된 지난 게임', (tester) async {
+    final server = checkedIn()
+      ..lastGame = {'gameId': 301, 'status': 'VOIDED'}
+      ..games[301] = gameJson(status: 'VOIDED');
+    await pumpApp(tester, savedTokens: loggedIn, server: server);
+
+    expect(find.text('MMR에 반영되지 않았어요'), findsOneWidget);
+    expect(find.text('고른 결과가 서로 다르거나 아무도 고르지 않았어요.'), findsOneWidget);
   });
 
   testWidgets('홈을 불러오지 못하면(계정이 없어짐 등) 에러 화면에서 로그아웃할 수 있다', (tester) async {

@@ -37,11 +37,10 @@ public class CheckInService {
      * QUEUED는 대기열 취소, MATCHED는 게임 해체(나머지 3명은 다시 대기)가 함께 일어난다.
      */
     static final Set<CheckInStatus> CHECKOUT_ALLOWED = EnumSet.of(
-            CheckInStatus.RESTING, CheckInStatus.QUEUED, CheckInStatus.MATCHED, CheckInStatus.AWAITING_RESULT);
+            CheckInStatus.RESTING, CheckInStatus.QUEUED, CheckInStatus.MATCHED);
 
     /** 따로 정리할 것 없이 상태만 바꾸면 되는 상태 → 자동 체크아웃을 UPDATE 한 번으로 처리 */
-    static final Set<CheckInStatus> SIMPLE_CHECKOUT = EnumSet.of(
-            CheckInStatus.RESTING, CheckInStatus.AWAITING_RESULT);
+    static final Set<CheckInStatus> SIMPLE_CHECKOUT = EnumSet.of(CheckInStatus.RESTING);
 
     /** 대기열 취소·게임 해체가 함께 필요한 상태 → 자동 체크아웃도 한 명씩 checkOut()으로 */
     static final Set<CheckInStatus> QUEUE_CHECKOUT = EnumSet.of(CheckInStatus.QUEUED, CheckInStatus.MATCHED);

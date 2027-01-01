@@ -2,7 +2,9 @@ package io.github.leejeongwoo1.badminton.dev;
 
 import io.github.leejeongwoo1.badminton.game.GameMode;
 import io.github.leejeongwoo1.badminton.game.GameResultService;
-import io.github.leejeongwoo1.badminton.game.dto.ScoreRequest;
+import io.github.leejeongwoo1.badminton.game.GameResult;
+import io.github.leejeongwoo1.badminton.game.Team;
+import io.github.leejeongwoo1.badminton.game.dto.ResultRequest;
 import io.github.leejeongwoo1.badminton.global.error.BusinessException;
 import io.github.leejeongwoo1.badminton.queue.QueueService;
 import io.github.leejeongwoo1.badminton.queue.dto.QueueRequest;
@@ -24,7 +26,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 봇의 "손": 10초마다
- * 1) 시작 후 {@code bot.score-delay}(기본 2분)가 지난 게임에서 아직 안 낸 봇이 점수를 내고
+ * 1) 시작 후 {@code bot.result-delay}(기본 2분)가 지난 게임에서 아직 안 고른 봇이 승패를 고르고(처음 고르면 게임 끝)
  * 2) 휴식 중인 봇을 다시 매칭 대기열에 넣는다.
  * 실제 사용자와 똑같이 GameResultService·QueueService를 거치므로 규칙(잠금·조건부 UPDATE·푸시)이 그대로 적용된다.
  */
@@ -38,60 +40,60 @@ public class BotRunner {
     private final BotRegistry registry;
     private final JdbcClient jdbc;
     private final Clock clock;
-    private final Duration scoreDelay;
+    private final Duration resultDelay;
 
     BotRunner(GameResultService gameResultService, QueueService queueService, BotRegistry registry, JdbcClient jdbc,
-              Clock clock, @Value("${bot.score-delay:2m}") Duration scoreDelay) {
+              Clock clock, @Value("${bot.result-delay:2m}") Duration resultDelay) {
         this.gameResultService = gameResultService;
         this.queueService = queueService;
         this.registry = registry;
         this.jdbc = jdbc;
         this.clock = clock;
-        this.scoreDelay = scoreDelay;
+        this.resultDelay = resultDelay;
     }
 
     @Scheduled(fixedDelay = 10_000, initialDelay = 10_000)
     public void run() {
-        submitScores(clock.instant());
+        reportResults(clock.instant());
         requeueResting();
     }
 
-    private record PendingBot(Long gameId, Long userId, Gender gender) {
+    private record PendingBot(Long gameId, Long userId, Gender gender, Team team) {
     }
 
-    /** 점수 낼 때가 된 봇들이 점수를 낸다. 같은 게임 안에서는 순서대로 내므로 AGREE 봇은 앞 사람 점수를 본다 */
-    void submitScores(Instant now) {
+    /** 승패를 고를 때가 된 봇들이 고른다. 같은 게임 안에서는 순서대로 고르므로 AGREE 봇은 앞 사람 결과를 본다 */
+    void reportResults(Instant now) {
         List<PendingBot> pending = jdbc.sql("""
-                        select gp.game_id, gp.user_id, u.gender
+                        select gp.game_id, gp.user_id, u.gender, gp.team
                         from game_players gp
                         join games g on g.id = gp.game_id
                         join users u on u.id = gp.user_id
                         where u.email like :bot
-                          and g.status in ('IN_PROGRESS', 'COLLECTING_SCORES')
+                          and g.status in ('IN_PROGRESS', 'ENDED')
                           and g.started_at <= :cutoff
-                          and not exists (select 1 from score_submissions s
-                                          where s.game_id = gp.game_id and s.user_id = gp.user_id)
+                          and gp.reported_result is null
                         order by gp.game_id, gp.user_id
                         """)
                 .param("bot", BotAccounts.EMAIL_LIKE)
-                .param("cutoff", Timestamp.from(now.minus(scoreDelay)))
-                .query((rs, i) -> new PendingBot(rs.getLong(1), rs.getLong(2), Gender.valueOf(rs.getString(3))))
+                .param("cutoff", Timestamp.from(now.minus(resultDelay)))
+                .query((rs, i) -> new PendingBot(rs.getLong(1), rs.getLong(2), Gender.valueOf(rs.getString(3)),
+                        Team.valueOf(rs.getString(4))))
                 .list();
 
         for (PendingBot bot : pending) {
-            BotScoreMode mode = registry.get(bot.userId(), bot.gender()).scoreMode();
-            if (mode == BotScoreMode.NONE) {
+            BotResultMode mode = registry.get(bot.userId(), bot.gender()).resultMode();
+            if (mode == BotResultMode.NONE) {
                 continue;
             }
-            ScoreRequest score = mode == BotScoreMode.AGREE
-                    ? firstSubmission(bot.gameId()).orElseGet(BotRunner::randomScore)
-                    : randomScore();
+            GameResult result = mode == BotResultMode.AGREE
+                    ? reportedWinner(bot.gameId()).map(w -> w == bot.team() ? GameResult.WIN : GameResult.LOSS)
+                            .orElseGet(BotRunner::randomResult)
+                    : randomResult();
             try {
-                gameResultService.submit(bot.userId(), bot.gameId(), score);
-                log.info("봇 점수 제출 gameId={} userId={} {}:{}", bot.gameId(), bot.userId(),
-                        score.teamAScore(), score.teamBScore());
+                gameResultService.report(bot.userId(), bot.gameId(), new ResultRequest(result));
+                log.info("봇 승패 gameId={} userId={} {}", bot.gameId(), bot.userId(), result);
             } catch (BusinessException e) {
-                log.info("봇 점수 제출 건너뜀 gameId={} userId={} ({})", bot.gameId(), bot.userId(), e.getErrorCode());
+                log.info("봇 승패 건너뜀 gameId={} userId={} ({})", bot.gameId(), bot.userId(), e.getErrorCode());
             }
         }
     }
@@ -121,20 +123,18 @@ public class BotRunner {
         }
     }
 
-    private Optional<ScoreRequest> firstSubmission(Long gameId) {
+    /** 먼저 고른 사람의 결과를 이긴 팀으로 바꾼 것 */
+    private Optional<Team> reportedWinner(Long gameId) {
         return jdbc.sql("""
-                        select team_a_score, team_b_score from score_submissions
-                        where game_id = :gameId order by submitted_at, id limit 1
+                        select team, reported_result from game_players
+                        where game_id = :gameId and reported_result is not null order by reported_at, user_id limit 1
                         """)
                 .param("gameId", gameId)
-                .query((rs, i) -> new ScoreRequest(rs.getInt(1), rs.getInt(2)))
+                .query((rs, i) -> GameResult.valueOf(rs.getString(2)).winnerFor(Team.valueOf(rs.getString(1))))
                 .optional();
     }
 
-    /** 21점제 유효 점수 중 무작위 (이긴 쪽 21, 진 쪽 0~19) */
-    static ScoreRequest randomScore() {
-        ThreadLocalRandom random = ThreadLocalRandom.current();
-        int loser = random.nextInt(20);
-        return random.nextBoolean() ? new ScoreRequest(21, loser) : new ScoreRequest(loser, 21);
+    static GameResult randomResult() {
+        return ThreadLocalRandom.current().nextBoolean() ? GameResult.WIN : GameResult.LOSS;
     }
 }

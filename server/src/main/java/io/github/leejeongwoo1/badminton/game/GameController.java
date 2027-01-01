@@ -2,17 +2,15 @@ package io.github.leejeongwoo1.badminton.game;
 
 import io.github.leejeongwoo1.badminton.game.dto.GameDetailResponse;
 import io.github.leejeongwoo1.badminton.game.dto.NoShowRequest;
-import io.github.leejeongwoo1.badminton.game.dto.ScoreRequest;
-import io.github.leejeongwoo1.badminton.game.dto.ScoreResponse;
+import io.github.leejeongwoo1.badminton.game.dto.ResultRequest;
+import io.github.leejeongwoo1.badminton.game.dto.ResultResponse;
 import io.github.leejeongwoo1.badminton.global.security.CurrentUserId;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -39,17 +37,10 @@ public class GameController {
         return ResponseEntity.noContent().build();
     }
 
-    /** POST /api/v1/games/{gameId}/scores : 점수 제출 (첫 제출 = 게임 종료) */
-    @PostMapping("/scores")
-    public ResponseEntity<ScoreResponse> submit(@CurrentUserId Long userId, @PathVariable Long gameId,
-                                                @Valid @RequestBody ScoreRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(gameResultService.submit(userId, gameId, request));
-    }
-
-    /** PUT /api/v1/games/{gameId}/scores/me : 내 점수 수정 */
-    @PutMapping("/scores/me")
-    public ResponseEntity<ScoreResponse> updateMine(@CurrentUserId Long userId, @PathVariable Long gameId,
-                                                    @Valid @RequestBody ScoreRequest request) {
-        return ResponseEntity.ok(gameResultService.updateMine(userId, gameId, request));
+    /** POST /api/v1/games/{gameId}/result : 승패 고르기 (게임의 첫 제출 = 게임 종료) */
+    @PostMapping("/result")
+    public ResponseEntity<ResultResponse> report(@CurrentUserId Long userId, @PathVariable Long gameId,
+                                                 @Valid @RequestBody ResultRequest request) {
+        return ResponseEntity.ok(gameResultService.report(userId, gameId, request));
     }
 }

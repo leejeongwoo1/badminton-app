@@ -1,6 +1,6 @@
 # API 명세 (MVP 핵심 흐름)
 
-> 범위: 회원가입/로그인 → 체크인 → 매칭 → 게임 → 점수 제출 → 결과 확정
+> 범위: 회원가입/로그인 → 체크인 → 매칭 → 게임 → 승패 고르기 → 결과 확정
 > 체육관 등록/관리 API는 마지막에 목록만 정리 (다음 단계에서 상세화)
 
 ## 0. 공통 규칙
@@ -21,7 +21,7 @@
 | HTTP | 의미 | 이 앱에서 주로 쓰는 경우 |
 |---|---|---|
 | 200 / 201 | 성공 / 생성됨 | |
-| 400 | 요청 값이 잘못됨 | 점수 규칙 위반, 성별과 맞지 않는 모드 |
+| 400 | 요청 값이 잘못됨 | 성별과 맞지 않는 모드 |
 | 401 | 로그인 필요 | 토큰 없음/만료 |
 | 403 | 권한 없음 | 반경 밖(체크인 시), 운영 시간 아님, 남의 게임, ADMIN 아님(`NOT_ADMIN`) |
 | 404 | 대상 없음 | |
@@ -117,7 +117,7 @@
 // 204 No Content
 ```
 
-- **익명화**: 이메일·닉네임·비밀번호를 지우고(`NULL`) refresh 토큰·푸시 토큰·체육관 관리자 권한을 없앤다. 성별·급수·MMR과 게임·점수·체크인 기록은 남는다(함께 친 사람들의 기록이기도 함)
+- **익명화**: 이메일·닉네임·비밀번호를 지우고(`NULL`) refresh 토큰·푸시 토큰·체육관 관리자 권한을 없앤다. 성별·급수·MMR과 게임·승패·체크인 기록은 남는다(함께 친 사람들의 기록이기도 함)
 - 다른 참가자에게는 닉네임이 **"탈퇴한 사용자"** 로 보인다 (`GET /games/{id}`)
 - 같은 이메일·닉네임으로 **다시 가입할 수 있다** (완전히 새 계정)
 - 이미 받은 access 토큰은 바로 무효 → 이후 모든 요청 `401` (요청마다 사용자가 탈퇴하지 않았는지 확인)
@@ -177,7 +177,7 @@
 ```
 
 - `waitingCount` = 매칭 대기열에서 기다리는 사람 수, `waitingGames` = 매칭됐지만 빈 코트를 기다리는 게임 수
-- `startedAt`은 게임 중인 코트만 (첫 점수 제출 = 게임 종료 = 코트 반납이므로 `IN_PROGRESS` 게임의 시작 시각)
+- `startedAt`은 게임 중인 코트만 (처음 고른 승패 = 게임 종료 = 코트 반납이므로 `IN_PROGRESS` 게임의 시작 시각)
 - `teamA`·`teamB`(게임 중인 사람, 팀마다 userId 순): **보는 사람이 이 체육관에 체크인해 있을 때만** (토큰 없음·체크인 안 함·다른 체육관이면 모든 코트가 `null`). 체크인했으면 빈 코트는 `[]`. 탈퇴한 사람은 "탈퇴한 사용자"
 - 토큰은 선택: 보내면 체크인 여부를 확인하고, 없으면 둘러보기처럼 동작
 - 에러: `404 GYM_NOT_FOUND`
@@ -219,7 +219,7 @@
 
 ### `DELETE /check-ins/current` 체크아웃 (나가기) ✅ 구현됨 (204)
 
-- 상태 전이: `RESTING | QUEUED | MATCHED | AWAITING_RESULT` → `CHECKED_OUT`
+- 상태 전이: `RESTING | QUEUED | MATCHED` → `CHECKED_OUT`
   - `QUEUED`면 대기열 취소
   - `MATCHED`면 **게임 해체**(게임 `WAITING_COURT` → `CANCELLED`), 나머지 3명은 **원래 대기 순번 그대로** 매칭 대기(`QUEUED`)로 복귀
 - 에러: `409 CANNOT_CHECK_OUT` (게임 중에는 나가기 불가, 코트 대기 중이었는데 그 사이 코트가 배정된 경우 포함)
@@ -240,7 +240,7 @@
     "teamB": [{ "userId": 9, "nickname": "철수" }, { "userId": 4, "nickname": "영희" }]
   },
   "pendingResultGameId": null,
-  "lastGame": { "gameId": 298, "status": "DISPUTED" }
+  "lastGame": { "gameId": 298, "status": "ENDED" }
 }
 ```
 
@@ -248,9 +248,9 @@
 |---|---|
 | `checkIn` | 체크인 중 (체크인 안 했으면 5개 모두 `null`) |
 | `queue` | `QUEUED`일 때: `{ "queueEntryId", "modes": [...], "enqueuedAt" }` |
-| `game` | `MATCHED`(코트 대기: `courtNumber`·`startedAt`은 `null`) / `PLAYING` / `AWAITING_RESULT`일 때 그 게임 |
-| `pendingResultGameId` | `AWAITING_RESULT`일 때 점수를 내야 하는 게임 번호 |
-| `lastGame` | 이번 체크인 동안 매칭된 게임 중 **끝난**(`COLLECTING_SCORES`/`DISPUTED`/`CONFIRMED`/`VOIDED`) 가장 최근 게임 `{ "gameId", "status" }`. 점수를 내면 바로 휴식이 되어 `game`이 `null`이 되므로, 불일치 수정·확정 결과는 이것으로 따라간다 (자세한 내용은 `GET /games/{gameId}`). 해체·폐기(`CANCELLED`)는 빠짐 |
+| `game` | `MATCHED`(코트 대기: `courtNumber`·`startedAt`은 `null`) / `PLAYING`일 때 그 게임 |
+| `pendingResultGameId` | 이번 체크인 동안의 게임 중 승패를 모으는 중(`ENDED`)인데 **내가 아직 안 고른** 가장 최근 게임 번호. 앱은 이 값이 생기면 결과 시트(이겼어요/졌어요)를 띄운다. 게임이 끝나면 4명 모두 바로 `RESTING`이라 체크인 상태와 상관없이 따로 알려 준다 |
+| `lastGame` | 이번 체크인 동안 매칭된 게임 중 **끝난**(`ENDED`/`CONFIRMED`/`VOIDED`) 가장 최근 게임 `{ "gameId", "status" }`. 게임이 끝나면 바로 휴식이 되어 `game`이 `null`이 되므로, 확정 결과(승패·MMR)는 이것으로 따라간다 (자세한 내용은 `GET /games/{gameId}`). 해체·폐기(`CANCELLED`)는 빠짐 |
 
 ---
 
@@ -271,7 +271,6 @@
 | 성별과 맞는 모드인가 (남자 → 여복 불가 등) | `400 INVALID_MODE_FOR_GENDER` |
 | 체크인했는가 | `404 NOT_CHECKED_IN` |
 | 체크인 상태가 `RESTING`인가 | `409 NOT_RESTING` |
-| (특히) `AWAITING_RESULT`면 | `409 RESULT_PENDING` — **점수를 내야 다음 게임 가능** |
 
 - 상태 전이: `RESTING` → `QUEUED`
 - `last_active_at` 갱신
@@ -299,22 +298,21 @@
 ### `GET /games/{gameId}` 게임 상세 ✅ 구현됨
 
 - **그 게임 참가자만** (`403 NOT_PARTICIPANT`), 없으면 `404 GAME_NOT_FOUND`
-- `GET /me/current`의 `game` + 결과 정보 + **점수 제출 현황(모두의 점수 공개)**
+- `GET /me/current`의 `game` + 결과 정보. **점수는 없고 승패만**, 각자 고른 결과는 참가자끼리 공개
 
 ```json
 {
-  "gameId": 301, "mode": "ANY", "status": "COLLECTING_SCORES", "courtNumber": 2,
+  "gameId": 301, "mode": "ANY", "status": "ENDED", "courtNumber": 2,
   "startedAt": "...", "endedAt": "...", "resultDeadline": "...",
-  "teamAScore": null, "teamBScore": null,
-  "teamA": [{ "userId": 1, "nickname": "정우", "noShow": false, "mmrBefore": null, "mmrAfter": null }, ...],
-  "teamB": [...],
-  "submissions": [{ "userId": 1, "teamAScore": 21, "teamBScore": 18, "updatedAt": "..." }]
+  "winnerTeam": null,
+  "teamA": [{ "userId": 1, "nickname": "정우", "noShow": false, "result": "WIN", "mmrBefore": null, "mmrAfter": null }, ...],
+  "teamB": [...]
 }
 ```
 
-- `teamAScore`·`teamBScore`, 참가자의 `mmrBefore`·`mmrAfter`: 확정(`CONFIRMED`)됐을 때만
-- `resultDeadline`: 점수 입력 대기(첫 제출 + 10분)·불일치(+ 20분) 중에만
-- `submissions`: 제출 순서대로
+- `result`: 그 사람이 고른 **우리 팀** 결과 `WIN`(이겼어요) / `LOSS`(졌어요), 안 골랐으면 `null`
+- `winnerTeam`(`A`/`B`), 참가자의 `mmrBefore`·`mmrAfter`: 확정(`CONFIRMED`)됐을 때만
+- `resultDeadline`: 승패를 모으는 중(`ENDED`)에만 = `endedAt + game.result.collect-window`(기본 10분)
 
 ### 게임 시작 (API 없음)
 
@@ -339,41 +337,32 @@
   - 나머지: `PLAYING` → `QUEUED` (**원래 대기 시작 시각을 유지**해서 다시 앞쪽 순번으로, 고른 모드도 그대로)
   - 불참자는 `game_players.is_no_show = true`로 표시
 
-### `POST /games/{gameId}/scores` 점수 제출 ✅ 구현됨
+### `POST /games/{gameId}/result` 승패 고르기 ✅ 구현됨
 
 ```json
-// request
-{ "teamAScore": 21, "teamBScore": 18 }
-// 201 response
-{ "submissionId": 88, "gameStatus": "COLLECTING_SCORES",
-  "resultDeadline": "2026-11-01T19:45:00+09:00" }
+// request: 우리 팀 결과
+{ "result": "WIN" }        // WIN = 이겼어요, LOSS = 졌어요
+// 200 response
+{ "gameId": 301, "status": "ENDED" }
 ```
 
-- **4명 모두 제출 가능**, 1인 1회 (`409 ALREADY_SUBMITTED` → 수정은 PUT)
-- 점수 규칙 검사 (21점제) → 실패 시 `400 INVALID_SCORE`
-  - 이긴 쪽 21점 & 진 쪽 19점 이하, 또는
-  - 20:20 이후 2점 차 (22:20 … 30:28), 또는
-  - 30:29
-- **첫 제출이 게임 종료 신호**:
-  - 게임 `IN_PROGRESS` → `COLLECTING_SCORES`, `ended_at = now`
+- 앱의 "게임 끝" 버튼은 결과 시트만 연다. **이겼어요/졌어요를 처음 고르는 순간이 게임 종료**("아직 안 끝났어요"로 닫으면 아무것도 안 보냄)
+- 점수는 받지도 저장하지도 않는다. **1인 1회, 수정 없음** (`409 ALREADY_SUBMITTED`)
+- **게임의 첫 제출 = 게임 종료**:
+  - 게임 `IN_PROGRESS` → `ENDED`, `ended_at = now`
   - 코트 `IN_USE` → `AVAILABLE` → **대기 중인 게임에 코트 배정**
-  - 참가자 4명 `PLAYING` → `AWAITING_RESULT`
-- 제출한 본인: `AWAITING_RESULT` → `RESTING` (바로 다음 매칭 가능)
-- 4명이 모두 제출했으면 바로 판정: 모두 같으면 즉시 확정, 다르면 즉시 `DISPUTED`
-- `resultDeadline`: `COLLECTING_SCORES`면 첫 제출 + 10분, `DISPUTED`면 첫 제출 + 20분, 확정됐으면 `null`
-- 제출 가능한 게임 상태: `IN_PROGRESS`, `COLLECTING_SCORES`. 코트 대기 중이면 `409 INVALID_GAME_STATUS`, 그 밖(`DISPUTED` 포함)은 `409 RESULT_CLOSED` — **불일치 수정 대기 중에는 새로 낼 수 없고, 이미 낸 사람의 수정만**
-- 그 밖의 에러: `403 NOT_PARTICIPANT`, `404 GAME_NOT_FOUND`
-
-### `PUT /games/{gameId}/scores/me` 내 점수 수정 ✅ 구현됨
-
-- 요청·응답(200) 형식은 점수 제출과 같음
-- 게임이 `COLLECTING_SCORES` 또는 `DISPUTED`일 때만 → 아니면 `409 RESULT_CLOSED`
-- 낸 점수가 없으면 `404 SCORE_NOT_SUBMITTED`
-- 불일치 알림을 받은 사람이 고치는 용도. `DISPUTED`에서 입력된 점수가 모두 같아지면 **즉시 확정**
+  - 참가자 4명 `PLAYING` → `RESTING` (**안 고른 사람도 바로 다음 매칭 가능**, 결과는 나중에 골라도 됨)
+  - 나머지 3명에게 `GAME_ENDED` 푸시 → 앱이 결과 시트를 띄움(`/me/current`의 `pendingResultGameId`)
+- **판정**: 고른 결과를 팀 기준("어느 팀이 이겼나")으로 바꿔서 비교
+  - 제출한 사람이 **모두 같은 팀을 이겼다고 하면 확정**(`CONFIRMED`, 1명만 냈어도) + MMR 반영
+  - 하나라도 다르거나 0건이면 `VOIDED`(MMR 반영 안 함). 수정·재판정·불일치 상태 없음
+  - 판정 시점: **4명이 다 고르면 즉시**, 아니면 게임 끝 후 `game.result.collect-window`(기본 10분, 설정값)에 스케줄러가
+- 고를 수 있는 게임 상태: `IN_PROGRESS`, `ENDED`. 그 밖(코트 대기·확정·무효·폐기)은 `409 INVALID_GAME_STATUS`
+- 그 밖의 에러: `400 INVALID_REQUEST`(`result` 없음), `403 NOT_PARTICIPANT`, `404 GAME_NOT_FOUND`
 
 ### MMR 반영 (결과 확정 시) ✅ 구현됨
 
-- Elo, **K = 32**, 승패만 반영 (점수 차이는 반영 안 함)
+- Elo, **K = 32**, 승패만 반영 (점수는 저장하지 않음)
 - 팀 A 기대 승률 = `1 / (1 + 10^((팀B 평균 − 팀A 평균) / 400))`, 변화량 = `round(32 × (결과 − 기대 승률))` (이기면 결과 1, 지면 0)
 - **같은 팀 2명은 같은 변화량**, 팀 B = −(팀 A) → 전체 MMR 합이 변하지 않음. 비슷한 팀끼리면 ±16
 - `game_players.mmr_before / mmr_after`에 기록
@@ -386,10 +375,8 @@
 
 | 작업 | 조건 | 처리 |
 |---|---|---|
-| 결과 확정 ✅ | `COLLECTING_SCORES` & `ended_at + 10분` 지남 | 입력값 모두 같음 → `CONFIRMED` + MMR 반영<br>다름 → `DISPUTED` + 입력자에게 푸시<br>0건 → `VOIDED` |
-| 플레이어 해제 ✅ | 위와 같은 시점 | 그 게임의 `AWAITING_RESULT` 참가자 → `RESTING` |
-| 불일치 마감 ✅ | `DISPUTED` & `ended_at + 20분` 지남 | 그 사이 모두 같아졌으면 `CONFIRMED`, 아니면 `VOIDED` |
-| 방치된 게임 ✅ | `IN_PROGRESS` & `started_at + 40분` 지남 | `VOIDED`, 코트 반납, 참가자 → `RESTING` |
+| 승패 집계 마감 ✅ | `ENDED` & `ended_at + collect-window(10분)` 지남 | 고른 결과가 모두 같음(1건 이상) → `CONFIRMED` + MMR 반영<br>다르거나 0건 → `VOIDED` |
+| 방치된 게임 ✅ | `IN_PROGRESS` & `started_at + abandon-after(40분)` 지남 | `VOIDED`, 코트 반납, 참가자 → `RESTING` |
 | 전원 이탈 (구현 안 함) | `IN_PROGRESS` & 참가자 4명 모두 체크아웃 | 게임 중(`PLAYING`)에는 체크아웃할 수 없어서 생기지 않음 → 40분 방치 규칙으로 처리됨 |
 | 자동 체크아웃 ✅ | `last_active_at + 90분` 지남 & `PLAYING` 아님 | `CHECKED_OUT` (체크아웃 API와 같은 처리: 대기 중이면 대기열 취소, 코트 대기 중이면 게임 해체) |
 | 매칭 재시도 ✅ | 대기자 또는 코트 대기 게임이 있는 체육관 (15초마다) | 코트 배정 + 매칭 시도 (대기열 진입·게임 해체 직후에도 실행) |
@@ -403,16 +390,15 @@
 | `MATCHED_WAITING_COURT` | 매칭됐는데 빈 코트 없음 | 4명 | "매칭됐어요! 코트가 비면 알려드릴게요" |
 | `COURT_ASSIGNED` | 코트 배정 = 게임 시작 | 4명 | "2번 코트에서 바로 게임 시작!" |
 | `GAME_CANCELLED` | 불참·이탈로 해체 | 남은 참가자 | "참가자 불참으로 다시 매칭할게요" |
-| `SCORE_REQUEST` | 첫 점수 제출됨 | 아직 안 낸 참가자 | "점수를 확인해주세요 (10분)" |
-| `SCORE_MISMATCH` | 불일치 | 점수 입력자 | "입력한 점수가 서로 달라요 (10분 안에 수정)" |
-| `RESULT_CONFIRMED` | 확정 | 4명 | "21:18 승리! MMR +14" |
+| `GAME_ENDED` | 누군가 처음 승패를 골라 게임이 끝남 | 나머지 3명 | "누가 이겼나요? 결과를 골라 주세요" |
+| `RESULT_CONFIRMED` | 확정 | 4명 | "승리! MMR +16" |
 | `AUTO_CHECKED_OUT` | 자동 체크아웃 | 본인 | "90분 동안 활동이 없어 체크아웃됐어요" |
 | `GYM_APPLIED` | 체육관 등록 신청 | ADMIN 모두 | "새 체육관 등록 신청: OO체육관" |
 | `GYM_APPROVED` | 승인 | 신청자 | "'OO체육관' 체육관이 승인됐어요. 이제 체크인할 수 있어요." |
 | `GYM_REJECTED` | 반려 | 신청자 | "'OO체육관' 체육관 등록이 반려됐어요. 사유: …" |
 
-- ✅ 구현됨. 문구는 위 표대로(`GAME_CANCELLED`는 불참이면 "참가자 불참으로 다시 매칭할게요", 코트 대기 중 이탈이면 "참가자가 나가서 다시 매칭할게요", `RESULT_CONFIRMED`는 내 팀 기준 "21:18 승리! MMR +16" / "18:21 패배 MMR -16")
-- 알림 제목: 매칭 완료 / 게임 시작 / 다시 매칭 중 / 점수 입력 / 점수 불일치 / 결과 확정 / 체크아웃 / 체육관 등록 신청 / 체육관 승인 / 체육관 반려
+- ✅ 구현됨. 문구는 위 표대로(`GAME_CANCELLED`는 불참이면 "참가자 불참으로 다시 매칭할게요", 코트 대기 중 이탈이면 "참가자가 나가서 다시 매칭할게요", `RESULT_CONFIRMED`는 내 팀 기준 "승리! MMR +16" / "패배 MMR -16". 승패가 안 맞아 무효면 보내지 않음)
+- 알림 제목: 매칭 완료 / 게임 시작 / 다시 매칭 중 / 게임 끝 / 결과 확정 / 체크아웃 / 체육관 등록 신청 / 체육관 승인 / 체육관 반려
 - 데이터: `{ "type": "COURT_ASSIGNED", "gameId": "301" }` (`gameId`는 게임 관련 알림만, 값은 문자열)
 - 상태를 바꾼 트랜잭션이 **커밋된 뒤에만** 비동기로 발송 (롤백되면 안 보냄)
 - 앱은 푸시를 받으면 `GET /me/current`로 최신 상태를 다시 불러온다. (푸시는 "뭔가 바뀌었다"는 신호로만 쓰고, 내용은 항상 서버에서 조회)
@@ -521,24 +507,24 @@
 ## 9. 개발용 (local 프로필 전용)
 
 `local` 프로필에서만 등록된다(`./gradlew bootRun`은 기본으로 `local`). **그 밖의 환경(운영 포함)에서는 경로가 없어 `404`.** 로그인 토큰 필요.
-봇은 이메일 `bot-…@bot.local`인 실제 사용자로, 사람과 똑같은 체크인·매칭·점수 로직을 탄다(로그인은 불가).
+봇은 이메일 `bot-…@bot.local`인 실제 사용자로, 사람과 똑같은 체크인·매칭·승패 로직을 탄다(로그인은 불가).
 
 ### `POST /dev/gyms/{gymId}/bots` 봇 추가 ✅ 구현됨 (201)
 봇 N명을 만들어 그 체육관에 체크인(GPS·운영 시간 검사 생략)시키고 매칭 대기열에 넣는다.
 ```json
 // 요청 (count 말고는 생략 가능)
-{ "count": 3, "gender": "MALE", "grade": "C", "modes": ["ANY"], "scoreMode": "AGREE" }
+{ "count": 3, "gender": "MALE", "grade": "C", "modes": ["ANY"], "resultMode": "AGREE" }
 // 응답
 { "bots": [ { "userId": 101, "nickname": "봇1a2b3c4d", "gender": "MALE", "grade": "C", "mmr": 1200,
-              "modes": ["ANY"], "scoreMode": "AGREE" } ] }
+              "modes": ["ANY"], "resultMode": "AGREE" } ] }
 ```
 - `count` 1~20. `gender`·`grade` 생략 시 봇마다 무작위(성별은 고른 모드를 모두 쓸 수 있는 쪽), `modes` 생략 시 성별에 맞는 모드 전부
-- `scoreMode`(기본 `AGREE`): 게임 시작 후 `bot.score-delay`(기본 2분)가 지나면 봇이 점수를 낸다
-  - `AGREE`: 이미 누가 냈으면 같은 점수, 아니면 무작위 유효 점수 → 확정 흐름
-  - `RANDOM`: 봇마다 무작위 → 불일치(DISPUTED) 흐름
+- `resultMode`(기본 `AGREE`): 게임 시작 후 `bot.result-delay`(기본 2분)가 지나면 봇이 승패를 고른다(처음 고르면 게임 끝)
+  - `AGREE`: 이미 누가 골랐으면 그와 맞는 결과, 아니면 무작위 → 확정 흐름
+  - `RANDOM`: 봇마다 무작위 → 승패 불일치(무효) 흐름
   - `NONE`: 내지 않음 → 10분 뒤 휴식·무효 흐름
 - 게임 후 휴식이 되면 10초 안에 같은 모드로 **자동으로 다시 대기**(봇만 예외)
-- 봇 설정(모드·scoreMode)은 메모리에 둔다 → 서버를 다시 켜면 기본값(성별에 맞는 모드 전부, AGREE)
+- 봇 설정(모드·resultMode)은 메모리에 둔다 → 서버를 다시 켜면 기본값(성별에 맞는 모드 전부, AGREE)
 - 에러: `400 INVALID_REQUEST`(count), `400 EMPTY_MODES`, `400 INVALID_MODE_FOR_GENDER`, `404 GYM_NOT_FOUND`
 
 ### `DELETE /dev/gyms/{gymId}/bots` 봇 내보내기 ✅ 구현됨

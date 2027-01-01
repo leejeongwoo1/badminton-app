@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import io.github.leejeongwoo1.badminton.checkin.CheckInService;
 import io.github.leejeongwoo1.badminton.game.dto.NoShowRequest;
-import io.github.leejeongwoo1.badminton.game.dto.ScoreRequest;
+import io.github.leejeongwoo1.badminton.game.dto.ResultRequest;
 import io.github.leejeongwoo1.badminton.matching.MatchingService;
 import io.github.leejeongwoo1.badminton.matching.MatchingTestFixture;
 import io.github.leejeongwoo1.badminton.push.PushEvent;
@@ -95,43 +95,44 @@ class PushEventsTest {
     }
 
     @Test
-    void 첫_점수는_안_낸_사람에게_요청_확정은_각자의_결과로() {
+    void 처음_고르면_나머지_3명에게_결과_고르기_알림_확정은_각자의_결과로() {
         List<Long> users = queued(4);
         matchingService.run(gymId);
         Long gameId = gameOf(users.get(0));
         List<Long> teamA = team(gameId, Team.A);
         List<Long> teamB = team(gameId, Team.B);
 
-        gameResultService.submit(teamA.get(0), gameId, new ScoreRequest(21, 18));
+        gameResultService.report(teamA.get(0), gameId, new ResultRequest(GameResult.WIN));
 
-        assertThat(pushes(PushType.SCORE_REQUEST)).singleElement().satisfies(e ->
-                assertThat(e.userIds()).containsExactlyInAnyOrder(teamA.get(1), teamB.get(0), teamB.get(1)));
+        assertThat(pushes(PushType.GAME_ENDED)).singleElement().satisfies(e -> {
+            assertThat(e.userIds()).containsExactlyInAnyOrder(teamA.get(1), teamB.get(0), teamB.get(1));
+            assertThat(e.body()).isEqualTo("누가 이겼나요? 결과를 골라 주세요");
+        });
 
-        for (Long u : List.of(teamA.get(1), teamB.get(0), teamB.get(1))) {
-            gameResultService.submit(u, gameId, new ScoreRequest(21, 18));
+        gameResultService.report(teamA.get(1), gameId, new ResultRequest(GameResult.WIN));
+        for (Long u : teamB) {
+            gameResultService.report(u, gameId, new ResultRequest(GameResult.LOSS));
         }
 
         List<PushEvent> results = pushes(PushType.RESULT_CONFIRMED);
         assertThat(results).hasSize(4);
         assertThat(results).filteredOn(e -> teamA.contains(e.userIds().get(0)))
-                .extracting(PushEvent::body).containsOnly("21:18 승리! MMR +16");
+                .extracting(PushEvent::body).containsOnly("승리! MMR +16");
         assertThat(results).filteredOn(e -> teamB.contains(e.userIds().get(0)))
-                .extracting(PushEvent::body).containsOnly("18:21 패배 MMR -16");
+                .extracting(PushEvent::body).containsOnly("패배 MMR -16");
     }
 
     @Test
-    void 점수가_다르면_입력한_사람에게_불일치_알림() {
+    void 승패가_다르면_결과_알림_없음() {
         List<Long> users = queued(4);
         matchingService.run(gymId);
         Long gameId = gameOf(users.get(0));
-        gameResultService.submit(users.get(0), gameId, new ScoreRequest(21, 18));
-        gameResultService.submit(users.get(1), gameId, new ScoreRequest(18, 21));
-        Instant afterTenMinutes = gameRepository.findById(gameId).orElseThrow().getEndedAt().plus(Duration.ofMinutes(10));
+        for (Long u : users) {
+            gameResultService.report(u, gameId, new ResultRequest(GameResult.WIN));   // 모두 "이겼어요"
+        }
 
-        gameResultService.closeCollecting(gameId, afterTenMinutes);
-
-        assertThat(pushes(PushType.SCORE_MISMATCH)).singleElement().satisfies(e ->
-                assertThat(e.userIds()).containsExactlyInAnyOrder(users.get(0), users.get(1)));
+        assertThat(gameRepository.findById(gameId).orElseThrow().getStatus()).isEqualTo(GameStatus.VOIDED);
+        assertThat(pushes(PushType.RESULT_CONFIRMED)).isEmpty();
     }
 
     @Test
@@ -179,9 +180,7 @@ class PushEventsTest {
 
     @Test
     void 결과_문구는_내_팀_기준() {
-        ScoreSubmission score = ScoreSubmission.create(1L, 1L, 22, 20, Instant.now());
-
-        assertThat(GameResultService.resultMessage(Team.A, score, 14)).isEqualTo("22:20 승리! MMR +14");
-        assertThat(GameResultService.resultMessage(Team.B, score, -14)).isEqualTo("20:22 패배 MMR -14");
+        assertThat(GameResultService.resultMessage(true, 14)).isEqualTo("승리! MMR +14");
+        assertThat(GameResultService.resultMessage(false, -14)).isEqualTo("패배 MMR -14");
     }
 }
