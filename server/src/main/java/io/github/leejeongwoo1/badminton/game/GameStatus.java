@@ -1,11 +1,12 @@
 package io.github.leejeongwoo1.badminton.game;
 
-/** 게임 상태 (상태 다이어그램 '게임 상태' 페이지와 1:1) */
+/** games.status (상태 다이어그램의 게임 상태) */
 public enum GameStatus {
-    WAITING_COURT,      // 빈 코트 대기
-    IN_PROGRESS,        // 진행 중
-    ENDED,              // 게임 끝, 승패 모으는 중 (4명 다 고르거나 게임 끝 후 game.result.collect-window)
-    CONFIRMED,          // 확정 (제출한 승패가 모두 같음 → MMR 반영)
-    VOIDED,             // 무효 (승패가 다르거나 0건, 또는 방치) → MMR 반영 안 함
-    CANCELLED           // 폐기/해체
+    CONFIRMING,     // 팀 확정, 4명 확인 기다리는 중 (3분)
+    WAITING_COURT,  // 4명 확인 끝, 코트 대기 줄
+    IN_PROGRESS,    // 코트 배정 = 게임 중
+    ENDED,          // 게임 끝, 승패 모으는 중
+    CONFIRMED,      // 결과 확정 (MMR 반영)
+    VOIDED,         // 무효 (승패 불일치·0건, 방치)
+    CANCELLED       // 해산(확인 단계·코트 대기 중 이탈) 또는 불참 신고로 폐기
 }

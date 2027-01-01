@@ -5,7 +5,7 @@ import '../theme/brand_colors.dart';
 import '../theme/tokens.dart';
 import 'match_api.dart';
 
-String names(List<Player> team) => team.map((p) => p.nickname).join('·');
+String names(List<Player> team) => team.map((p) => p.nickname ?? '?').join('·');
 
 /// "우리 팀 결과는?" 바텀시트 (시안 09b). 이겼어요/졌어요 중 하나를 고르면 [report]로 보내고 닫는다.
 /// "아직 안 끝났어요"를 누르거나 바깥을 누르면 아무것도 보내지 않고 닫는다.
@@ -178,7 +178,7 @@ class _NoShowDialogState extends State<_NoShowDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final others = widget.game.players.where((p) => p.userId != widget.myUserId);
+    final others = widget.game.players.where((p) => p.userId != null && p.userId != widget.myUserId);
     return AlertDialog(
       title: const Text('불참 신고'),
       content: Column(
@@ -190,9 +190,9 @@ class _NoShowDialogState extends State<_NoShowDialog> {
           for (final p in others)
             CheckboxListTile(
               value: _selected.contains(p.userId),
-              title: Text(p.nickname),
+              title: Text(p.nickname ?? ''),
               contentPadding: EdgeInsets.zero,
-              onChanged: (on) => setState(() => on == true ? _selected.add(p.userId) : _selected.remove(p.userId)),
+              onChanged: (on) => setState(() => on == true ? _selected.add(p.userId!) : _selected.remove(p.userId)),
             ),
           if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
         ],

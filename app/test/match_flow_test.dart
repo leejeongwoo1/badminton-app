@@ -17,23 +17,32 @@ Map<String, dynamic> gameJson({
   Map<int, String> results = const {},
   String? winnerTeam,
   bool confirmed = false,
+  Set<int>? teamConfirmed,
 }) {
+  // 팀 확인 중이면 나(1) 말고 3명은 숨김, teamConfirmed = 확인한 사람 (기본: 확인 중이면 아무도, 아니면 모두)
+  final hidden = status == 'CONFIRMING';
+  final confirmedIds = teamConfirmed ?? (hidden ? <int>{} : {1, 2, 3, 4});
   Map<String, dynamic> p(int id, String name, int before, int after) => {
-    'userId': id,
-    'nickname': name,
+    'userId': hidden && id != 1 ? null : id,
+    'nickname': hidden && id != 1 ? null : name,
+    'grade': hidden && id != 1 ? null : (id == 2 ? 'B' : 'C'),
+    'teamConfirmed': confirmedIds.contains(id),
     'noShow': false,
     'result': results[id],
     'mmrBefore': confirmed ? before : null,
     'mmrAfter': confirmed ? after : null,
   };
   final started = DateTime.now().toUtc().subtract(startedAgo);
-  final ended = status == 'IN_PROGRESS' || status == 'WAITING_COURT' ? null : started.add(const Duration(minutes: 3));
+  final ended = const {'CONFIRMING', 'WAITING_COURT', 'IN_PROGRESS'}.contains(status)
+      ? null
+      : started.add(const Duration(minutes: 3));
   return {
     'gameId': id,
     'mode': 'MEN_DOUBLES',
     'status': status,
     'courtNumber': court,
     'startedAt': court == null ? null : started.toIso8601String(),
+    'confirmDeadline': hidden ? DateTime.now().toUtc().add(const Duration(minutes: 2)).toIso8601String() : null,
     'endedAt': ended?.toIso8601String(),
     'resultDeadline': status == 'ENDED' ? ended!.add(const Duration(minutes: 10)).toIso8601String() : null,
     'winnerTeam': winnerTeam,
@@ -109,7 +118,7 @@ void main() {
     expect(button.onPressed, isNull);
   });
 
-  testWidgets('푸시를 받으면 다시 읽어 화면이 바뀐다: 대기 중 → 매칭됨(코트 대기, 팀 표시)', (tester) async {
+  testWidgets('푸시를 받으면 다시 읽어 화면이 바뀐다: 대기 중 → 팀 확정(팀원 숨김)', (tester) async {
     final server = checkedIn(status: 'QUEUED')
       ..queue = {
         'queueEntryId': 1,
@@ -124,14 +133,130 @@ void main() {
     server
       ..status = 'MATCHED'
       ..queue = null
-      ..game = gameJson(status: 'WAITING_COURT', court: null);
-    push.value = '매칭 완료 · 매칭됐어요! 코트가 비면 알려드릴게요';
+      ..game = gameJson(status: 'CONFIRMING', court: null);
+    push.value = '팀 확정 · 팀이 정해졌어요! 3분 안에 확인해 주세요';
     await settle(tester);
 
-    expect(find.text('매칭됐어요!'), findsOneWidget);
-    expect(find.text('우리 팀'), findsOneWidget);
-    expect(find.text('민수'), findsOneWidget);
-    expect(find.text('철수'), findsOneWidget);
+    expect(find.text('확인해 주세요'), findsOneWidget);
+    expect(find.text('우리 팀 · 남자 복식'), findsOneWidget);
+    expect(find.text('나 (나)'), findsOneWidget);
+    expect(find.text('팀원'), findsOneWidget);
+    expect(find.text('상대'), findsNWidgets(2));
+    expect(find.text('민수'), findsNothing); // 확인 전에는 이름을 숨긴다
+    expect(find.text('0/4명 확인'), findsOneWidget);
+    expect(find.text('확인했어요'), findsOneWidget);
+  });
+
+  group('매칭 3 팀 확인', () {
+    FakeServer confirming({Set<int> confirmed = const {}}) {
+      final server = checkedIn(status: 'MATCHED');
+      server.games[301] = gameJson(status: 'CONFIRMING', court: null, teamConfirmed: confirmed);
+      server.game = server.games[301];
+      return server;
+    }
+
+    testWidgets('① 확인했어요 → 서버에 확인 → ② n/4명 확인했어요 (버튼 없음)', (tester) async {
+      final server = confirming(confirmed: {2, 3});
+      await pumpApp(tester, savedTokens: loggedIn, server: server);
+      expect(find.text('2/4명 확인'), findsOneWidget);
+
+      await tester.tap(find.text('확인했어요'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('POST /games/301/confirm'));
+      expect(find.text('3/4명 확인했어요'), findsOneWidget);
+      expect(find.text('나는 확인했어요'), findsOneWidget);
+      expect(find.text('확인했어요'), findsNothing);
+      expect(find.text('이번엔 빠질게요'), findsNothing);
+    });
+
+    testWidgets('① 이번엔 빠질게요 → 확인 창 → 빠지면 휴식으로', (tester) async {
+      final server = confirming();
+      await pumpApp(tester, savedTokens: loggedIn, server: server);
+
+      await tester.tap(find.text('이번엔 빠질게요'));
+      await tester.pumpAndSettle();
+      expect(find.text('이번엔 빠질까요?'), findsOneWidget);
+      await tester.tap(find.text('빠지기'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('POST /games/301/leave'));
+      expect(find.text('휴식 중'), findsOneWidget);
+    });
+
+    testWidgets('③ 4명 확인: 이름·급수 공개, 코트 기다리는 팀 목록에 우리 팀, 내 앞 n팀, ⋯ 팀에서 빠지기', (tester) async {
+      final server = checkedIn(status: 'MATCHED');
+      server.games[301] = gameJson(status: 'WAITING_COURT', court: null);
+      server.game = server.games[301];
+      server.waitingTeams = [
+        waitingTeamJson(200, 'MIXED_DOUBLES', ['강태호', '오준서'], ['서지훈', '한도윤']),
+        waitingTeamJson(301, 'MEN_DOUBLES', ['철수', '영수'], ['나', '민수']),
+        waitingTeamJson(302, 'ANY', ['송하윤', '이서진'], ['김채원', '박예린']),
+      ];
+      await pumpApp(tester, savedTokens: loggedIn, server: server);
+
+      expect(find.text('코트가 비면 바로 들어가요'), findsOneWidget);
+      expect(find.text('2 · 우리 팀 · 남자 복식'), findsOneWidget);
+      expect(find.text('민수'), findsOneWidget);
+      expect(find.text('철수'), findsOneWidget);
+      expect(find.text('강태호·오준서 vs 서지훈·한도윤'), findsOneWidget);
+      expect(find.text('송하윤·이서진 vs 김채원·박예린'), findsOneWidget);
+      expect(find.text('총 3팀'), findsOneWidget);
+      expect(find.text('확인했어요'), findsNothing);
+
+      await tester.tap(find.byTooltip('더 보기'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('팀에서 빠지기'));
+      await tester.pumpAndSettle();
+      expect(find.text('팀에서 빠질까요?'), findsOneWidget);
+      await tester.tap(find.text('빠지기'));
+      await tester.pumpAndSettle();
+
+      expect(server.calls, contains('POST /games/301/leave'));
+      expect(find.text('휴식 중'), findsOneWidget);
+    });
+
+    testWidgets('②→③ 4명이 다 확인하면 약 3초 전환 후 이름 공개·목록으로', (tester) async {
+      final server = confirming(confirmed: {1, 2, 3});
+      final push = ValueNotifier<String?>(null);
+      await pumpApp(tester, savedTokens: loggedIn, server: server, lastMessage: push);
+      expect(find.text('3/4명 확인했어요'), findsOneWidget);
+
+      server.games[301] = gameJson(status: 'WAITING_COURT', court: null);
+      server.game = server.games[301];
+      server.waitingTeams = [
+        waitingTeamJson(301, 'MEN_DOUBLES', ['철수', '영수'], ['나', '민수']),
+      ];
+      push.value = '코트 대기 · 4명 모두 확인했어요! 코트가 비면 바로 알려드릴게요';
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('코트가 비면 바로 들어가요'), findsNothing); // 아직 전환 중
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('코트가 비면 바로 들어가요'), findsOneWidget);
+      expect(find.text('1 · 우리 팀 · 남자 복식'), findsOneWidget);
+      expect(find.text('민수'), findsOneWidget);
+    });
+
+    testWidgets('동작 줄이기면 전환 없이 바로 ③', (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final server = confirming(confirmed: {1, 2, 3});
+      final push = ValueNotifier<String?>(null);
+      await pumpApp(tester, savedTokens: loggedIn, server: server, lastMessage: push);
+
+      server.games[301] = gameJson(status: 'WAITING_COURT', court: null);
+      server.game = server.games[301];
+      push.value = '코트 대기';
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500)); // AnimatedSwitcher 한 번만
+
+      expect(find.text('코트가 비면 바로 들어가요'), findsOneWidget);
+      expect(find.text('민수'), findsOneWidget);
+    });
   });
 
   testWidgets('매칭 4: 큰 코트 번호·팀 → 게임 끝 → 이겼어요 고르면 WIN을 보내고 휴식으로', (tester) async {

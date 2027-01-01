@@ -27,7 +27,9 @@ class _AdminGymListScreenState extends State<AdminGymListScreen> {
 
   Future<void> _open(GymApplication app) async {
     final processed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => AdminGymDetailScreen(services: widget.services, application: app)),
+      MaterialPageRoute(
+        builder: (_) => AdminGymDetailScreen(services: widget.services, application: app),
+      ),
     );
     if (processed == true && mounted) await _reload();
   }
@@ -47,10 +49,7 @@ class _AdminGymListScreenState extends State<AdminGymListScreen> {
             }
             final apps = snapshot.data!;
             if (apps.isEmpty) {
-              return ListView(
-                padding: const EdgeInsets.all(24),
-                children: const [Text('승인 대기 중인 신청이 없어요.')],
-              );
+              return ListView(padding: const EdgeInsets.all(24), children: const [Text('승인 대기 중인 신청이 없어요.')]);
             }
             return ListView(
               children: [
@@ -61,7 +60,9 @@ class _AdminGymListScreenState extends State<AdminGymListScreen> {
                 for (final app in apps)
                   ListTile(
                     title: Text(app.name),
-                    subtitle: Text('${app.address}\n신청 ${formatDateTime(app.createdAt)} · ${app.applicantNickname ?? '알 수 없음'}'),
+                    subtitle: Text(
+                      '${app.address}\n신청 ${formatDateTime(app.createdAt)} · ${app.applicantNickname ?? '알 수 없음'}',
+                    ),
                     isThreeLine: true,
                     trailing: const Icon(Icons.chevron_right),
                     onTap: () => _open(app),

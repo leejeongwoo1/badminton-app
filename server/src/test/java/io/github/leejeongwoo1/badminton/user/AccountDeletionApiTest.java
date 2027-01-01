@@ -210,7 +210,7 @@ class AccountDeletionApiTest {
             queueService.enqueue(id, new QueueRequest(List.of(ANY)));
             users.add(id);
         }
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long checkInId = checkInService.getCurrent(users.get(0)).checkInId();
         Long gameId = queueEntryRepository.findFirstByCheckInIdAndStatusOrderByIdDesc(checkInId, QueueEntryStatus.MATCHED)
                 .orElseThrow().getGameId();

@@ -58,7 +58,7 @@ public class MeService {
         GameSummary game = null;
         if (IN_GAME.contains(status)) {
             game = latestEntry(checkIn, QueueEntryStatus.MATCHED)
-                    .map(q -> gameQueryService.getSummary(q.getGameId()))
+                    .map(q -> gameQueryService.getSummary(q.getGameId(), userId))
                     .orElse(null);
         }
         // 게임이 끝나면 바로 휴식이 되므로, 고를 승패가 남은 게임은 상태와 상관없이 따로 찾는다 (결과 팝업용)

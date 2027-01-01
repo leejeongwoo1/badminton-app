@@ -84,7 +84,10 @@ void main() {
     expect(find.text('사유를 입력해 주세요.'), findsOneWidget);
     expect(server.calls.where((c) => c.contains('/reject')), isEmpty);
 
-    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '  주소가 달라요  ');
+    await tester.enterText(
+      find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)),
+      '  주소가 달라요  ',
+    );
     await tester.tap(find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, '반려')));
     await tester.pumpAndSettle();
 

@@ -8,12 +8,13 @@ import '../match/court_assigned_view.dart';
 import '../match/game_dialogs.dart';
 import '../match/game_widgets.dart';
 import '../match/match_api.dart';
+import '../match/team_confirm_view.dart';
 import '../theme/tokens.dart';
 
 /// 체크인 중인 체육관 화면. 내 상태(check_ins.status)에 따라 위쪽이 바뀐다.
 /// - RESTING: 모드 고르기 + 매칭 시작 (지난 게임 결과가 있으면 함께)
 /// - QUEUED: 대기 시간 + 매칭 취소
-/// - MATCHED: 팀 + 코트 기다리는 중
+/// - MATCHED: 매칭 3 화면(팀 확인 → 4명 확인 → 코트 대기, [TeamConfirmView])
 /// - PLAYING: 매칭 4 화면(코트 번호·팀 + "게임 끝" → 이겼어요/졌어요 시트 + 불참 신고)
 /// 아래쪽은 체육관 현황, 맨 아래는 체크아웃.
 /// 다른 사람이 "게임 끝"을 눌러 내가 고를 결과가 생기면(pendingResultGameId) 결과 시트를 한 번 자동으로 띄운다.
@@ -140,6 +141,25 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
     if (reported) await widget.onChanged();
   }
 
+  Future<void> _confirmTeam(GameSummary game) => _run(() => _match.confirmTeam(game.gameId));
+
+  /// 확인 전 "이번엔 빠질게요" / 확인 후 ⋯ "팀에서 빠지기": 팀이 해산되고 나는 매칭 대기에서도 빠진다
+  Future<void> _leaveTeam(GameSummary game, {required bool beforeConfirm}) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(beforeConfirm ? '이번엔 빠질까요?' : '팀에서 빠질까요?'),
+        content: const Text('팀이 해산되고 나머지 3명은 다시 팀을 찾아요. 나는 매칭 대기에서도 빠지고, 빠진 기록이 남아요.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('취소')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('빠지기')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _run(() => _match.leaveTeam(game.gameId));
+  }
+
   Future<void> _checkOut() async {
     final warning = switch (_checkIn.status) {
       'QUEUED' => '\n매칭 대기도 취소돼요.',
@@ -176,6 +196,30 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
           busy: _busy,
           onEndGame: () => _pickResult(game),
           onReportNoShow: () => _reportNoShow(game),
+        ),
+      );
+    }
+    if (_checkIn.status == 'MATCHED' && game != null) {
+      final beforeConfirm = game.status == 'CONFIRMING' && !game.myTeam(_myId).first.teamConfirmed;
+      return Scaffold(
+        backgroundColor: AppColors.canvas,
+        body: FutureBuilder(
+          future: _status,
+          builder: (context, snapshot) => RefreshIndicator(
+            onRefresh: _refresh,
+            child: TeamConfirmView(
+              game: game,
+              myUserId: _myId,
+              gymName: _checkIn.gymName,
+              checkedInAt: _checkIn.checkedInAt,
+              waitingTeams: snapshot.data?.waitingTeams,
+              tick: widget.services.clockTick,
+              busy: _busy,
+              onConfirm: () => _confirmTeam(game),
+              onDecline: () => _leaveTeam(game, beforeConfirm: true),
+              onLeaveTeam: () => _leaveTeam(game, beforeConfirm: beforeConfirm),
+            ),
+          ),
         ),
       );
     }
@@ -216,7 +260,6 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
 
   List<Widget> _mySection(BuildContext context) {
     final theme = Theme.of(context);
-    final game = widget.current.game;
     final queue = widget.current.queue;
     final lastGame = widget.current.lastGame;
     final mmr = Text('MMR ${widget.me.mmr}', style: theme.textTheme.bodyMedium);
@@ -292,17 +335,8 @@ class _CheckedInScreenState extends State<CheckedInScreen> {
           OutlinedButton(onPressed: _busy ? null : () => _run(_match.cancelQueue), child: const Text('매칭 취소')),
           lastGameCard(),
         ];
-      case 'MATCHED':
-        return [
-          headline('매칭됐어요!'),
-          Text('코트가 비면 바로 게임이 시작돼요.', style: theme.textTheme.bodyMedium),
-          if (game != null) ...[
-            const SizedBox(height: 16),
-            Text(game.mode.label, style: theme.textTheme.titleSmall),
-            const SizedBox(height: 8),
-            TeamsView(game: game, myUserId: _myId),
-          ],
-        ];
+      case 'MATCHED': // 게임 정보를 못 읽은 경우만 (보통은 build에서 매칭 3 화면)
+        return [headline('팀이 정해졌어요')];
       case 'PLAYING': // 게임 정보를 못 읽은 경우만 (보통은 build에서 매칭 4 화면)
         return [headline('게임 중')];
       default:

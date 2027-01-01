@@ -58,7 +58,8 @@ public enum ErrorCode {
     TOO_EARLY(HttpStatus.CONFLICT, "불참 신고는 게임 시작 3분 후부터 할 수 있어요."),
     TOO_LATE(HttpStatus.CONFLICT, "불참 신고는 게임 시작 후 10분까지만 할 수 있어요."),
     INVALID_NO_SHOW(HttpStatus.BAD_REQUEST, "불참자를 올바르게 골라 주세요. (본인 제외, 이 게임 참가자만)"),
-    ALREADY_SUBMITTED(HttpStatus.CONFLICT, "이미 결과를 골랐어요.");
+    ALREADY_SUBMITTED(HttpStatus.CONFLICT, "이미 결과를 골랐어요."),
+    CONFIRM_TIME_OVER(HttpStatus.CONFLICT, "확인 시간이 지났어요. 매칭을 다시 시작해 주세요.");
 
     private final HttpStatus status;
     private final String message;

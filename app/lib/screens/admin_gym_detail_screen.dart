@@ -175,10 +175,7 @@ class _RejectDialogState extends State<_RejectDialog> {
         maxLength: 500,
         minLines: 2,
         maxLines: 5,
-        decoration: InputDecoration(
-          hintText: '신청자에게 그대로 보여요',
-          errorText: _empty ? '사유를 입력해 주세요.' : null,
-        ),
+        decoration: InputDecoration(hintText: '신청자에게 그대로 보여요', errorText: _empty ? '사유를 입력해 주세요.' : null),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('취소')),

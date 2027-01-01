@@ -38,8 +38,10 @@ void main() {
     expect(assetOf(tester), Wordmark.lightAsset);
     expect(find.bySemanticsLabel('번개민턴'), findsOneWidget);
     // 워드마크가 입력란보다 위
-    expect(tester.getTopLeft(find.byType(Wordmark)).dy,
-        lessThan(tester.getTopLeft(find.widgetWithText(TextFormField, '이메일')).dy));
+    expect(
+      tester.getTopLeft(find.byType(Wordmark)).dy,
+      lessThan(tester.getTopLeft(find.widgetWithText(TextFormField, '이메일')).dy),
+    );
   });
 
   testWidgets('스플래시는 어두운 배경 + 어두운 배경용 워드마크', (tester) async {

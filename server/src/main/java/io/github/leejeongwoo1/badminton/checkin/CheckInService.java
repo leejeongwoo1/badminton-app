@@ -7,7 +7,7 @@ import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.gym.Gym;
 import io.github.leejeongwoo1.badminton.gym.GymApprovalStatus;
 import io.github.leejeongwoo1.badminton.gym.GymRepository;
-import io.github.leejeongwoo1.badminton.matching.MatchingService;
+import io.github.leejeongwoo1.badminton.matching.TeamService;
 import io.github.leejeongwoo1.badminton.push.PushEvent;
 import io.github.leejeongwoo1.badminton.push.PushType;
 import io.github.leejeongwoo1.badminton.queue.QueueService;
@@ -47,7 +47,7 @@ public class CheckInService {
 
     private final CheckInRepository checkInRepository;
     private final QueueService queueService;
-    private final MatchingService matchingService;
+    private final TeamService teamService;
     private final GymRepository gymRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher events;
@@ -113,7 +113,7 @@ public class CheckInService {
             throw new BusinessException(ErrorCode.CANNOT_CHECK_OUT);
         }
         if (status == CheckInStatus.MATCHED) {
-            matchingService.dissolveForCheckOut(checkIn);   // 이미 게임이 시작됐으면 CANNOT_CHECK_OUT
+            teamService.dissolveForCheckOut(checkIn);   // 팀 해산. 이미 게임이 시작됐으면 CANNOT_CHECK_OUT
         }
 
         // 위에서 판단한 상태 그대로일 때만 체크아웃 (그 사이 또 바뀌었으면 409)

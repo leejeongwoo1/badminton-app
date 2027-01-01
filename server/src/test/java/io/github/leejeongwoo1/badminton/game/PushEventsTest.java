@@ -82,7 +82,7 @@ class PushEventsTest {
     void 매칭되면_코트_배정_또는_코트_대기_알림() {
         List<Long> users = queued(8);   // 코트 1개
 
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
 
         assertThat(pushes(PushType.COURT_ASSIGNED)).singleElement().satisfies(e -> {
             assertThat(e.body()).isEqualTo("1번 코트에서 바로 게임 시작!");
@@ -97,7 +97,7 @@ class PushEventsTest {
     @Test
     void 처음_고르면_나머지_3명에게_결과_고르기_알림_확정은_각자의_결과로() {
         List<Long> users = queued(4);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = gameOf(users.get(0));
         List<Long> teamA = team(gameId, Team.A);
         List<Long> teamB = team(gameId, Team.B);
@@ -125,7 +125,7 @@ class PushEventsTest {
     @Test
     void 승패가_다르면_결과_알림_없음() {
         List<Long> users = queued(4);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = gameOf(users.get(0));
         for (Long u : users) {
             gameResultService.report(u, gameId, new ResultRequest(GameResult.WIN));   // 모두 "이겼어요"
@@ -138,7 +138,7 @@ class PushEventsTest {
     @Test
     void 불참_신고와_코트_대기_중_이탈은_남은_사람에게_취소_알림() {
         List<Long> users = queued(8);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long playing = gameOf(users.get(0));
         Long reporter = team(playing, Team.A).get(0);
         Long noShow = team(playing, Team.B).get(0);
@@ -155,7 +155,7 @@ class PushEventsTest {
     @Test
     void 코트_대기_중_한_명이_나가면_나머지_3명에게_알림() {
         List<Long> users = queued(8);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long waitingGame = gameRepository.findByGymIdAndStatusOrderByMatchedAtAscIdAsc(gymId, GameStatus.WAITING_COURT)
                 .get(0).getId();
         List<Long> players = gamePlayerRepository.findByGameId(waitingGame).stream().map(GamePlayer::getUserId).toList();
@@ -164,7 +164,7 @@ class PushEventsTest {
 
         assertThat(pushes(PushType.GAME_CANCELLED)).singleElement().satisfies(e -> {
             assertThat(e.userIds()).containsExactlyInAnyOrderElementsOf(players.subList(1, 4));
-            assertThat(e.body()).isEqualTo("참가자가 나가서 다시 매칭할게요");
+            assertThat(e.body()).isEqualTo("참가자가 나가서 다시 팀을 찾을게요");
         });
     }
 

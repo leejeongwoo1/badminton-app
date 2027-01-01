@@ -10,7 +10,7 @@ import io.github.leejeongwoo1.badminton.game.GameQueryService;
 import io.github.leejeongwoo1.badminton.game.GameResultService;
 import io.github.leejeongwoo1.badminton.game.GameStatus;
 import io.github.leejeongwoo1.badminton.game.dto.GameDetailResponse;
-import io.github.leejeongwoo1.badminton.game.dto.GamePlayerView;
+import io.github.leejeongwoo1.badminton.game.dto.GameSummary;
 import io.github.leejeongwoo1.badminton.game.GamePlayer;
 import io.github.leejeongwoo1.badminton.game.GamePlayerRepository;
 import io.github.leejeongwoo1.badminton.game.GameResult;
@@ -104,7 +104,7 @@ class MeServiceTest {
     @Test
     void 게임_중이면_코트와_팀_정보_코트_대기면_코트_없음() {
         List<Long> users = queuedMen(8);   // 코트 1개 → 게임 1개 진행, 1개 코트 대기
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
 
         List<MeCurrentResponse> all = users.stream().map(meService::getCurrent).toList();
         MeCurrentResponse playing = all.stream()
@@ -117,7 +117,7 @@ class MeServiceTest {
         assertThat(playing.game().startedAt()).isNotNull();
         assertThat(playing.game().teamA()).hasSize(2);
         assertThat(playing.game().teamB()).hasSize(2);
-        assertThat(playing.game().teamA()).extracting(GamePlayerView::nickname).allMatch(n -> n.startsWith("매칭"));
+        assertThat(playing.game().teamA()).extracting(GameSummary.Player::nickname).allMatch(n -> n.startsWith("매칭"));
         assertThat(playing.queue()).isNull();
 
         assertThat(waiting.game().status()).isEqualTo(GameStatus.WAITING_COURT);
@@ -136,7 +136,7 @@ class MeServiceTest {
     @Test
     void 게임이_끝나면_모두_휴식_안_고른_사람에게만_고를_게임_번호() {
         List<Long> users = queuedMen(4);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = meService.getCurrent(users.get(0)).game().gameId();
         Long reporter = users.get(0);
         report(reporter, gameId, Team.A);
@@ -159,7 +159,7 @@ class MeServiceTest {
     @Test
     void 마지막_게임은_확정된_뒤에도_남고_진행_중인_게임은_아니다() {
         List<Long> users = queuedMen(4);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = meService.getCurrent(users.get(0)).game().gameId();
         assertThat(meService.getCurrent(users.get(0)).lastGame()).isNull();   // 진행 중은 끝난 게임이 아니다
 
@@ -177,7 +177,7 @@ class MeServiceTest {
     @Test
     void 게임_상세는_참가자만_보고_고른_승패는_모두_공개() {
         List<Long> users = queuedMen(4);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = meService.getCurrent(users.get(0)).game().gameId();
         report(users.get(0), gameId, Team.A);
         report(users.get(1), gameId, Team.A);
@@ -201,7 +201,7 @@ class MeServiceTest {
     @Test
     void 확정된_게임_상세에는_이긴_팀과_MMR_변화() {
         List<Long> users = queuedMen(4);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = meService.getCurrent(users.get(0)).game().gameId();
         for (Long u : users) {
             report(u, gameId, Team.B);

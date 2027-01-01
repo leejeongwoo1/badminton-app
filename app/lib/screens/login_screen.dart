@@ -92,10 +92,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
                       : const Text('로그인'),
                 ),
-                TextButton(
-                  onPressed: _submitting ? null : _openSignup,
-                  child: const Text('처음이신가요? 회원가입'),
-                ),
+                TextButton(onPressed: _submitting ? null : _openSignup, child: const Text('처음이신가요? 회원가입')),
               ],
             ),
           ),
