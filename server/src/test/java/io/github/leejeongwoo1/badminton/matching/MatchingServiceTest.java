@@ -32,7 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 실제 DB로 매칭 → 코트 배정 → 게임 시작, 코트 대기, 게임 해체 확인 */
+/** 실제 DB로 매칭 → 팀 확인 → 코트 배정 → 게임 시작, 코트 대기, 팀 해산 확인 (확인 단계 자체는 TeamServiceTest) */
 @SpringBootTest
 @Transactional
 @Import(MatchingTestFixture.class)
@@ -68,14 +68,23 @@ class MatchingServiceTest {
     }
 
     @Test
-    void 빈_코트가_있으면_매칭되자마자_게임이_시작된다() {
+    void 매칭되면_팀_확인_중이고_4명이_확인하면_빈_코트에서_바로_게임이_시작된다() {
         Long gymId = fixture.gym(2);
         List<Long> users = queued(gymId, 4);
 
         assertThat(matchingService.run(gymId)).isEqualTo(1);
 
-        Game game = gameRepository.findById(latestEntry(users.get(0), QueueEntryStatus.MATCHED).getGameId()).orElseThrow();
+        Long gameId = latestEntry(users.get(0), QueueEntryStatus.MATCHED).getGameId();
+        Game confirming = gameRepository.findById(gameId).orElseThrow();
+        assertThat(confirming.getStatus()).isEqualTo(GameStatus.CONFIRMING);
+        assertThat(confirming.getCourtId()).isNull();
+        assertThat(users).allSatisfy(u -> assertThat(status(u)).isEqualTo(CheckInStatus.MATCHED));
+
+        fixture.confirm(gameId);
+
+        Game game = gameRepository.findById(gameId).orElseThrow();
         assertThat(game.getStatus()).isEqualTo(GameStatus.IN_PROGRESS);
+        assertThat(game.getTeamConfirmedAt()).isNotNull();
         assertThat(game.getStartedAt()).isNotNull();
         assertThat(courtRepository.findById(game.getCourtId()).orElseThrow().getStatus()).isEqualTo(CourtStatus.IN_USE);
         assertThat(courtRepository.findById(game.getCourtId()).orElseThrow().getCourtNumber()).isEqualTo(1);
@@ -93,11 +102,11 @@ class MatchingServiceTest {
     }
 
     @Test
-    void 빈_코트가_없으면_매칭된_채로_코트를_기다린다() {
+    void 빈_코트가_없으면_확인을_마친_팀은_코트를_기다린다() {
         Long gymId = fixture.gym(1);
         List<Long> users = queued(gymId, 8);
 
-        assertThat(matchingService.run(gymId)).isEqualTo(2);
+        assertThat(fixture.matchAndConfirm(gymId)).isEqualTo(2);
 
         Map<CheckInStatus, Long> counts = users.stream()
                 .collect(Collectors.groupingBy(this::status, Collectors.counting()));
@@ -111,7 +120,7 @@ class MatchingServiceTest {
     void 코트_대기_중_한_명이_나가면_게임이_해체되고_나머지는_원래_순번으로_다시_대기() {
         Long gymId = fixture.gym(1);
         List<Long> users = queued(gymId, 8);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         List<Long> waitingCourt = users.stream().filter(u -> status(u) == CheckInStatus.MATCHED).toList();
         Long leaver = waitingCourt.get(0);
         List<Long> stayers = waitingCourt.subList(1, 4);
@@ -129,7 +138,7 @@ class MatchingServiceTest {
             assertThat(entry.getEnqueuedAt()).isEqualTo(enqueuedBefore.get(u));
         });
 
-        // 한 명이 새로 들어오면 남은 3명과 다시 매칭 (코트가 없으니 코트 대기)
+        // 한 명이 새로 들어오면 남은 3명과 다시 매칭 (다시 팀 확인부터)
         Long newcomer = queued(gymId, 1).get(0);
         assertThat(matchingService.run(gymId)).isEqualTo(1);
         assertThat(status(newcomer)).isEqualTo(CheckInStatus.MATCHED);
@@ -140,7 +149,7 @@ class MatchingServiceTest {
     void 게임_중에는_체크아웃할_수_없다() {
         Long gymId = fixture.gym(1);
         List<Long> users = queued(gymId, 4);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
 
         assertThatThrownBy(() -> checkInService.checkOut(users.get(0)))
                 .isInstanceOf(BusinessException.class)

@@ -44,6 +44,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// 이 상태면 화면이 켜져 있는 동안 주기적으로 새로 읽는다
   static const _activeStatuses = {'QUEUED', 'MATCHED', 'PLAYING'};
+  static const _confirmPoll = Duration(seconds: 3);
 
   /// 마지막 게임이 승패를 모으는 중이면 확정·무효가 될 때까지 새로 읽는다
   static const _openResults = {'ENDED'};
@@ -110,7 +111,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final current = _current;
     if (interval == null || !_foreground || !mounted || current == null) return;
     final active = _activeStatuses.contains(current.checkIn?.status) || _openResults.contains(current.lastGame?.status);
-    if (active) _poll = Timer(interval, _reload);
+    // 팀 확인 중(3분)에는 확인 인원이 금방 바뀌므로 더 자주
+    final confirming = current.game?.status == 'CONFIRMING' && interval > _confirmPoll;
+    if (active) _poll = Timer(confirming ? _confirmPoll : interval, _reload);
   }
 
   @override

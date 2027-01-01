@@ -24,6 +24,7 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.time.Year;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -111,14 +112,15 @@ public class GymQueryService {
         if (!gymRepository.existsByIdAndStatus(gymId, GymApprovalStatus.APPROVED)) {
             throw new BusinessException(ErrorCode.GYM_NOT_FOUND);
         }
-        // 코트를 쓰는 건 IN_PROGRESS 게임뿐 (첫 점수 제출 = 게임 종료 = 코트 반납)
+        // 코트를 쓰는 건 IN_PROGRESS 게임뿐 (처음 고른 승패 = 게임 종료 = 코트 반납)
         Map<Long, Game> gameByCourt = gameRepository
                 .findByGymIdAndStatusOrderByMatchedAtAscIdAsc(gymId, GameStatus.IN_PROGRESS).stream()
                 .filter(g -> g.getCourtId() != null)
                 .collect(Collectors.toMap(Game::getCourtId, Function.identity(), (a, b) -> a));
-        Map<Long, List<GamePlayer>> playersByGame = isCheckedInHere(viewerId, gymId)
-                ? playersOf(gameByCourt.values())
-                : Map.of();
+        List<Game> courtQueue = gameRepository.findCourtQueue(gymId);
+        List<Game> shown = new ArrayList<>(gameByCourt.values());
+        shown.addAll(courtQueue);
+        Map<Long, List<GamePlayer>> playersByGame = isCheckedInHere(viewerId, gymId) ? playersOf(shown) : Map.of();
         Map<Long, String> nicknames = nicknamesOf(playersByGame);
         List<GymStatusResponse.CourtItem> courts = courtRepository.findByGymIdOrderByCourtNumber(gymId).stream()
                 .map(c -> {
@@ -136,7 +138,14 @@ public class GymQueryService {
                 checkedIn,
                 queueEntryRepository.countWaitingByGymId(gymId),
                 courts,
-                gameRepository.countByGymIdAndStatus(gymId, GameStatus.WAITING_COURT));
+                courtQueue.size(),
+                courtQueue.stream()
+                        .map(g -> {
+                            List<GamePlayer> players = playersByGame.get(g.getId());
+                            return new GymStatusResponse.WaitingTeam(g.getId(), g.getMode(),
+                                    team(players, Team.A, nicknames), team(players, Team.B, nicknames));
+                        })
+                        .toList());
     }
 
     private boolean isCheckedInHere(Long viewerId, Long gymId) {

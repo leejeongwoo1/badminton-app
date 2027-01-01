@@ -1,5 +1,9 @@
 package io.github.leejeongwoo1.badminton.matching;
 
+import io.github.leejeongwoo1.badminton.game.Game;
+import io.github.leejeongwoo1.badminton.game.GamePlayerRepository;
+import io.github.leejeongwoo1.badminton.game.GameRepository;
+import io.github.leejeongwoo1.badminton.game.GameStatus;
 import io.github.leejeongwoo1.badminton.support.TestGyms;
 import io.github.leejeongwoo1.badminton.checkin.CheckInService;
 import io.github.leejeongwoo1.badminton.checkin.dto.CheckInRequest;
@@ -30,6 +34,10 @@ public class MatchingTestFixture {
     private final GymRepository gymRepository;
     private final CourtRepository courtRepository;
     private final CheckInService checkInService;
+    private final MatchingService matchingService;
+    private final TeamService teamService;
+    private final GameRepository gameRepository;
+    private final GamePlayerRepository gamePlayerRepository;
 
     public Long gym(int courtCount) {
         Long ownerId = user(Gender.MALE, Grade.C);
@@ -52,5 +60,27 @@ public class MatchingTestFixture {
         Long userId = user(gender, grade);
         checkInService.checkIn(userId, gymId, AT_GYM);
         return userId;
+    }
+
+    /**
+     * 매칭을 돌리고, 팀 확인 중인 게임마다 4명 모두 "확인했어요"를 누른다 (빈 코트가 있으면 게임 시작).
+     * 예전처럼 "매칭 = 코트 대기/게임 시작"을 바로 만들고 싶은 테스트용. 만든 게임 수를 돌려준다.
+     */
+    public int matchAndConfirm(Long gymId) {
+        int created = matchingService.run(gymId);
+        confirmAll(gymId);
+        return created;
+    }
+
+    /** 체육관에서 팀 확인 중인 게임을 먼저 매칭된 순서대로 모두 확인 */
+    public void confirmAll(Long gymId) {
+        for (Game game : gameRepository.findByGymIdAndStatusOrderByMatchedAtAscIdAsc(gymId, GameStatus.CONFIRMING)) {
+            confirm(game.getId());
+        }
+    }
+
+    /** 한 게임의 4명 모두 확인 */
+    public void confirm(Long gameId) {
+        gamePlayerRepository.findByGameId(gameId).forEach(p -> teamService.confirm(p.getUserId(), gameId));
     }
 }

@@ -1,6 +1,7 @@
 import '../api/api_client.dart';
 import '../auth/auth_controller.dart';
 import '../location/location_service.dart';
+import '../match/match_api.dart';
 
 /// 체육관 혼잡도 (코트 1면당 체크인 인원, 서버가 정한다). [bars] = 배지에 켜는 막대 수
 enum Congestion {
@@ -121,12 +122,34 @@ class GymStatus {
     : checkedInCount = json['checkedInCount'] as int,
       waitingCount = json['waitingCount'] as int,
       waitingGames = json['waitingGames'] as int,
-      courts = [for (final c in json['courts'] as List) CourtState.fromJson(c as Map<String, dynamic>)];
+      courts = [for (final c in json['courts'] as List) CourtState.fromJson(c as Map<String, dynamic>)],
+      waitingTeams = [
+        for (final t in json['waitingTeams'] as List? ?? const []) WaitingTeam.fromJson(t as Map<String, dynamic>),
+      ];
 
   final int checkedInCount;
   final int waitingCount;
   final int waitingGames;
   final List<CourtState> courts;
+
+  /// 코트 대기 줄: 4명 확인이 끝난 순서 (맨 앞이 다음에 빈 코트로). 팀 확인 중인 팀은 없다
+  final List<WaitingTeam> waitingTeams;
+}
+
+/// 코트 기다리는 팀 한 줄
+class WaitingTeam {
+  WaitingTeam.fromJson(Map<String, dynamic> json)
+    : gameId = json['gameId'] as int,
+      mode = GameMode.fromApi(json['mode'] as String),
+      teamA = CourtState._names(json['teamA']),
+      teamB = CourtState._names(json['teamB']);
+
+  final int gameId;
+  final GameMode mode;
+
+  /// 닉네임. 이 체육관에 체크인했을 때만 (아니면 null)
+  final List<String>? teamA;
+  final List<String>? teamB;
 }
 
 /// 체육관 등록 요청 (POST /gyms)

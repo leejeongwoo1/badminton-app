@@ -1,3 +1,11 @@
+### 팀 확인 "확인했어요" (gameId는 게임 번호로 바꾸기. 팀이 정해진 뒤 3분 안에, 4명이 다 확인하면 코트 대기 줄로)
+POST http://localhost:8080/api/v1/games/1/confirm
+Authorization: Bearer {{accessToken}}
+
+### 팀에서 빠지기 → 204 (확인 전 "이번엔 빠질게요" / 코트 대기 중 "팀에서 빠지기", 팀 해산)
+POST http://localhost:8080/api/v1/games/1/leave
+Authorization: Bearer {{accessToken}}
+
 ### 승패 고르기 (gameId는 게임 번호로 바꾸기. 게임의 첫 제출 = 게임 종료, 코트 반납). WIN = 이겼어요, LOSS = 졌어요
 POST http://localhost:8080/api/v1/games/1/result
 Content-Type: application/json

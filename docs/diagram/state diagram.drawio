@@ -19,7 +19,7 @@
         <mxCell id="us_Q" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="매칭 대기&lt;br&gt;(큐에 있음)" vertex="1">
           <mxGeometry height="50" width="140" x="620" y="110" as="geometry" />
         </mxCell>
-        <mxCell id="us_M" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="매칭됨&lt;br&gt;(코트 대기)" vertex="1">
+        <mxCell id="us_M" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="매칭됨&lt;br&gt;(팀 확인 → 코트 대기)" vertex="1">
           <mxGeometry height="50" width="140" x="620" y="290" as="geometry" />
         </mxCell>
         <mxCell id="us_P" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="게임 중" vertex="1">
@@ -51,10 +51,13 @@
         <mxCell id="us_e5" edge="1" parent="1" source="us_Q" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0.3;exitY=1;exitDx=0;exitDy=0;entryX=0.3;entryY=0;entryDx=0;entryDy=0;" target="us_M" value="매칭 성사">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="us_e6" edge="1" parent="1" source="us_M" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0.7;exitY=0;exitDx=0;exitDy=0;entryX=0.7;entryY=1;entryDx=0;entryDy=0;" target="us_Q" value="게임 해체&lt;br&gt;(코트 대기 중 참가자 이탈)">
+        <mxCell id="us_e6" edge="1" parent="1" source="us_M" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0.7;exitY=0;exitDx=0;exitDy=0;entryX=0.7;entryY=1;entryDx=0;entryDy=0;" target="us_Q" value="팀 해산&lt;br&gt;(다른 참가자가 빠짐·나감·확인 안 함)">
           <mxGeometry relative="1" x="-0.3846" y="-2" as="geometry">
             <mxPoint as="offset" />
           </mxGeometry>
+        </mxCell>
+        <mxCell id="us_e12" edge="1" parent="1" source="us_M" target="us_REST" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=0.5;entryY=1;entryDx=0;entryDy=0;edgeStyle=orthogonalEdgeStyle;rounded=0;" value="내가 빠지기 /&lt;br&gt;3분 안에 확인 안 함">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="us_e7" edge="1" parent="1" source="us_P" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitDx=0;exitDy=0;entryX=1;entryY=1;entryDx=0;entryDy=0;exitX=0;exitY=0.2;" target="us_REST" value="본인 불참 신고됨">
           <mxGeometry relative="1" as="geometry" />
@@ -65,7 +68,7 @@
         <mxCell id="us_e9" edge="1" parent="1" source="us_P" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="us_REST" value="게임 끝 (누군가 처음 승패를 고름)&lt;br&gt;→ 4명 모두 바로 휴식">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="us_N" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=11;fontColor=#555555;" value="※ 게임 중에는 '나가기' 버튼을 비활성화&lt;br&gt;※ 마지막 활동 = 체크인 / 매칭 시작 / 게임 시작 중 가장 최근 시각&lt;br&gt;※ 매칭됨 상태에서 체크아웃하면 → 게임 해체, 나머지 3명은 매칭 대기로 복귀 (게임 상태 참고)&lt;br&gt;※ 점수는 없고 승패(이겼어요/졌어요)만. 게임이 끝나면 승패를 고르기 전이라도 바로 휴식 → 바로 다시 매칭 가능 (승패는 나중에 골라도 됨, 2027-01 '결과 입력 중' 상태 없앰)&lt;br&gt;※ 불참 신고는 게임 시작(코트 배정) 후 3~10분 사이에만 가능" vertex="1">
+        <mxCell id="us_N" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=11;fontColor=#555555;" value="※ 게임 중에는 '나가기' 버튼을 비활성화&lt;br&gt;※ 마지막 활동 = 체크인 / 매칭 시작 / 게임 시작 중 가장 최근 시각&lt;br&gt;※ 매칭됨 = 팀 확인 중(3분) 또는 코트 대기. 이때 체크아웃·빠지기·확인 시간 초과 → 팀 해산, 나머지는 원래 순번으로 매칭 대기로 복귀 (게임 상태 참고)&lt;br&gt;※ 점수는 없고 승패(이겼어요/졌어요)만. 게임이 끝나면 승패를 고르기 전이라도 바로 휴식 → 바로 다시 매칭 가능 (승패는 나중에 골라도 됨, 2027-01 '결과 입력 중' 상태 없앰)&lt;br&gt;※ 불참 신고는 게임 시작(코트 배정) 후 3~10분 사이에만 가능" vertex="1">
           <mxGeometry height="70" width="900" x="40" y="580" as="geometry" />
         </mxCell>
       </root>
@@ -79,8 +82,17 @@
         <mxCell id="gm_init" parent="1" style="ellipse;html=1;fillColor=#000000;strokeColor=#000000;" value="" vertex="1">
           <mxGeometry height="30" width="30" x="40" y="120" as="geometry" />
         </mxCell>
-        <mxCell id="gm_CW" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="빈 코트 대기" vertex="1">
+        <mxCell id="gm_CW" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="코트 대기 줄&lt;br&gt;(4명 확인 끝난 순서)" vertex="1">
+          <mxGeometry height="50" width="150" x="390" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="gm_TC" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="팀 확인 중&lt;br&gt;(3분 안에 4명 확인)" vertex="1">
           <mxGeometry height="50" width="150" x="120" y="110" as="geometry" />
+        </mxCell>
+        <mxCell id="gm_e17" edge="1" parent="1" source="gm_TC" target="gm_CW" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" value="4명 모두 확인">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="gm_e18" edge="1" parent="1" source="gm_TC" target="gm_CX" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" value="빠지기 / 체크아웃 /&lt;br&gt;3분 안에 확인 안 함">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         
         <mxCell id="gm_IP" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="진행 중" vertex="1">
@@ -95,7 +107,7 @@
         <mxCell id="gm_VD" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="무효&lt;br&gt;(기록 반영 안 함)" vertex="1">
           <mxGeometry height="50" width="150" x="380" y="490" as="geometry" />
         </mxCell>
-        <mxCell id="gm_CX" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="해체&lt;br&gt;(남은 참가자는 매칭 대기로)" vertex="1">
+        <mxCell id="gm_CX" parent="1" style="rounded=1;whiteSpace=wrap;html=1;arcSize=30;strokeWidth=2;" value="해산·폐기&lt;br&gt;(남은 참가자는 원래 순번으로 매칭 대기)" vertex="1">
           <mxGeometry height="50" width="170" x="110" y="300" as="geometry" />
         </mxCell>
         <mxCell id="gm_f1" parent="1" style="ellipse;html=1;shape=endState;fillColor=#000000;strokeColor=#000000;" value="" vertex="1">
@@ -107,13 +119,13 @@
         <mxCell id="gm_f3" parent="1" style="ellipse;html=1;shape=endState;fillColor=#000000;strokeColor=#000000;" value="" vertex="1">
           <mxGeometry height="30" width="30" x="180" y="400" as="geometry" />
         </mxCell>
-        <mxCell id="gm_e0" edge="1" parent="1" source="gm_init" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="gm_CW" value="매칭 성사&lt;br&gt;(4명)">
+        <mxCell id="gm_e0" edge="1" parent="1" source="gm_init" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="gm_TC" value="매칭 성사&lt;br&gt;(4명)">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         
         
         
-        <mxCell id="gm_e4" edge="1" parent="1" source="gm_CW" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="gm_CX" value="참가자 이탈">
+        <mxCell id="gm_e4" edge="1" parent="1" source="gm_CW" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;" target="gm_CX" value="빠지기 / 체크아웃">
           <mxGeometry relative="1" as="geometry" />
         </mxCell><mxCell id="gm_e15" value="빈 코트 배정&lt;br&gt;(바로 게임 시작)" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" edge="1" parent="1" source="gm_CW" target="gm_IP"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell><mxCell id="gm_e16" value="불참 신고 [시작 후 3~10분]" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0.1;exitY=1;exitDx=0;exitDy=0;entryX=1;entryY=0.2;entryDx=0;entryDy=0;" edge="1" parent="1" source="gm_IP" target="gm_CX"><mxGeometry relative="1" as="geometry"></mxGeometry></mxCell>
         
@@ -146,7 +158,7 @@
         <mxCell id="gm_e14" edge="1" parent="1" source="gm_CX" style="html=1;endArrow=open;endSize=10;fontSize=11;labelBackgroundColor=default;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="gm_f3" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="gm_N" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=11;fontColor=#555555;" value="※ 점수는 저장하지 않고 승패만. 각자 고른 이겼어요/졌어요를 &quot;어느 팀이 이겼나&quot;로 바꿔 비교 (수정·불일치 수정 대기 없음, 2027-01 점수 입력 대기·불일치 상태 없앰)&lt;br&gt;※ 판정 시점: 4명이 모두 골랐을 때, 또는 게임 끝 후 마감 시간(game.result.collect-window, 초안 10분)&lt;br&gt;※ 코트가 배정되면 바로 게임 시작(시작 버튼 없음). 불참 신고가 들어오면 게임 폐기 → 코트 반납, 나머지는 다시 매칭 대기" vertex="1">
+        <mxCell id="gm_N" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=top;fontSize=11;fontColor=#555555;" value="※ 점수는 저장하지 않고 승패만. 각자 고른 이겼어요/졌어요를 &quot;어느 팀이 이겼나&quot;로 바꿔 비교 (수정·불일치 수정 대기 없음, 2027-01 점수 입력 대기·불일치 상태 없앰)&lt;br&gt;※ 판정 시점: 4명이 모두 골랐을 때, 또는 게임 끝 후 마감 시간(game.result.collect-window, 초안 10분)&lt;br&gt;※ 코트가 배정되면 바로 게임 시작(시작 버튼 없음). 불참 신고가 들어오면 게임 폐기 → 코트 반납, 나머지는 다시 매칭 대기&lt;br&gt;※ 팀 확인 중에는 나 말고 3명의 이름·급수를 숨김(닷지 방지). 빠진 사람과 이유(DECLINED/LEFT/TIMEOUT/CHECKED_OUT)는 game_players.left_reason에 기록, 빠진 사람은 매칭 대기에서 제외" vertex="1">
           <mxGeometry height="60" width="900" x="40" y="640" as="geometry" />
         </mxCell>
       </root>

@@ -48,7 +48,10 @@ class _MyInfoScreenState extends State<MyInfoScreen> {
             if (snapshot.error case final ApiException e) {
               return ListView(
                 padding: const EdgeInsets.all(24),
-                children: [Text(e.message), TextButton(onPressed: _reload, child: const Text('다시 시도'))],
+                children: [
+                  Text(e.message),
+                  TextButton(onPressed: _reload, child: const Text('다시 시도')),
+                ],
               );
             }
             final (me, gyms) = snapshot.data!;
@@ -63,9 +66,9 @@ class _MyInfoScreenState extends State<MyInfoScreen> {
                     title: const Text('체육관 승인'),
                     subtitle: const Text('등록 신청을 확인하고 승인·반려해요'),
                     trailing: const Icon(Icons.chevron_right),
-                    onTap: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(builder: (_) => AdminGymListScreen(services: services)),
-                    ),
+                    onTap: () =>
+                        Navigator.of(context)
+                            .push(MaterialPageRoute<void>(builder: (_) => AdminGymListScreen(services: services))),
                   ),
                 ],
                 const _SectionTitle('내가 신청한 체육관'),
@@ -76,17 +79,13 @@ class _MyInfoScreenState extends State<MyInfoScreen> {
                   ),
                 for (final gym in gyms) _MyGymTile(gym: gym),
                 const Divider(height: 32),
-                ListTile(
-                  leading: const Icon(Icons.logout),
-                  title: const Text('로그아웃'),
-                  onTap: services.auth.logout,
-                ),
+                ListTile(leading: const Icon(Icons.logout), title: const Text('로그아웃'), onTap: services.auth.logout),
                 ListTile(
                   leading: const Icon(Icons.person_remove_outlined),
                   title: const Text('회원 탈퇴'),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => DeleteAccountScreen(auth: services.auth)),
-                  ),
+                  onTap: () =>
+                      Navigator.of(context)
+                          .push(MaterialPageRoute<void>(builder: (_) => DeleteAccountScreen(auth: services.auth))),
                 ),
               ],
             );
@@ -152,7 +151,9 @@ class _MyGymTile extends StatelessWidget {
     final reason = gym.rejectReason;
     return ListTile(
       title: Text(gym.name),
-      subtitle: Text([gym.address, if (gym.status == ApprovalStatus.rejected && reason != null) '반려 사유: $reason'].join('\n')),
+      subtitle: Text(
+        [gym.address, if (gym.status == ApprovalStatus.rejected && reason != null) '반려 사유: $reason'].join('\n'),
+      ),
       isThreeLine: gym.status == ApprovalStatus.rejected && reason != null,
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

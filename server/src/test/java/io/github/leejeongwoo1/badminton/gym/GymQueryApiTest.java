@@ -170,10 +170,11 @@ class GymQueryApiTest {
         queueEntryRepository.save(QueueEntry.create(waitingCheckInId, Set.of(GameMode.ANY), now));
         // 2번 코트에서 게임 중, 코트를 기다리는 게임 1개
         Court court2 = courtRepository.findByGymIdOrderByCourtNumber(gym.getId()).get(1);
-        Game playing = gameRepository.save(Game.create(gym.getId(), GameMode.ANY, now));
+        Game playing = teamConfirmedGame(gym, now);
         gameRepository.start(playing.getId(), court2.getId(), now);
         courtRepository.occupy(court2.getId());
-        gameRepository.save(Game.create(gym.getId(), GameMode.ANY, now));
+        teamConfirmedGame(gym, now);
+        gameRepository.save(Game.create(gym.getId(), GameMode.ANY, now));   // 팀 확인 중은 코트 대기 줄에 없다
 
         mockMvc.perform(authed(get("/api/v1/gyms/{id}/status", gym.getId())))
                 .andExpect(status().isOk())
@@ -181,6 +182,9 @@ class GymQueryApiTest {
                 .andExpect(jsonPath("$.checkedInCount").value(3))
                 .andExpect(jsonPath("$.waitingCount").value(1))
                 .andExpect(jsonPath("$.waitingGames").value(1))
+                .andExpect(jsonPath("$.waitingTeams.length()").value(1))
+                .andExpect(jsonPath("$.waitingTeams[0].mode").value("ANY"))
+                .andExpect(jsonPath("$.waitingTeams[0].teamA").isEmpty())   // 체크인 안 한 사람에게는 이름 없음
                 .andExpect(jsonPath("$.courts.length()").value(3))
                 .andExpect(jsonPath("$.courts[0].status").value("AVAILABLE"))
                 .andExpect(jsonPath("$.courts[0].startedAt").isEmpty())
@@ -189,11 +193,43 @@ class GymQueryApiTest {
                 .andExpect(jsonPath("$.courts[1].startedAt").isNotEmpty());
     }
 
+    /** 4명 확인이 끝나 코트 대기 줄에 선 게임 (참가자 없음) */
+    Game teamConfirmedGame(Gym gym, Instant at) {
+        Game game = gameRepository.save(Game.create(gym.getId(), GameMode.ANY, at));
+        gameRepository.joinCourtQueue(game.getId(), at);
+        return game;
+    }
+
+    @Test
+    void 코트_대기_줄은_4명_확인이_끝난_순서이고_체크인한_사람에게는_이름이_보인다() throws Exception {
+        Gym gym = gymNorthOf(0, "대기줄체육관" + nameTag, 1, LocalTime.MIDNIGHT, LocalTime.MIDNIGHT);
+        Instant now = Instant.now();
+        Game later = gameRepository.save(Game.create(gym.getId(), GameMode.MEN_DOUBLES, now.minusSeconds(120)));
+        Game earlier = gameRepository.save(Game.create(gym.getId(), GameMode.ANY, now.minusSeconds(60)));
+        gameRepository.joinCourtQueue(earlier.getId(), now.minusSeconds(30));   // 늦게 매칭됐어도 먼저 확인을 마침
+        gameRepository.joinCourtQueue(later.getId(), now.minusSeconds(10));
+        Long[] players = new Long[4];
+        for (int i = 0; i < 4; i++) {
+            players[i] = fixture.user(Gender.MALE, Grade.C);
+            gamePlayerRepository.save(GamePlayer.create(earlier.getId(), players[i], i < 2 ? Team.A : Team.B));
+        }
+        checkInRepository.save(CheckIn.create(ownerId, gym.getId(), now));
+
+        mockMvc.perform(authed(get("/api/v1/gyms/{id}/status", gym.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.waitingGames").value(2))
+                .andExpect(jsonPath("$.waitingTeams[0].gameId").value(earlier.getId()))
+                .andExpect(jsonPath("$.waitingTeams[0].teamA.length()").value(2))
+                .andExpect(jsonPath("$.waitingTeams[0].teamA[0].nickname").value(nickname(Math.min(players[0], players[1]))))
+                .andExpect(jsonPath("$.waitingTeams[1].gameId").value(later.getId()))
+                .andExpect(jsonPath("$.waitingTeams[1].mode").value("MEN_DOUBLES"));
+    }
+
     /** 1번 코트에서 게임 중인 체육관. 참가자 4명(A팀 앞 2명, B팀 뒤 2명)의 사용자 번호를 돌려준다 */
     Long[] gymWithGameOnCourt1(Gym gym) {
         Instant now = Instant.now();
         Court court1 = courtRepository.findByGymIdOrderByCourtNumber(gym.getId()).get(0);
-        Game game = gameRepository.save(Game.create(gym.getId(), GameMode.ANY, now));
+        Game game = teamConfirmedGame(gym, now);
         gameRepository.start(game.getId(), court1.getId(), now);
         courtRepository.occupy(court1.getId());
         Long[] players = new Long[4];

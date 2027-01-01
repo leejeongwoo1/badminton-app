@@ -49,6 +49,18 @@ Map<String, dynamic> gymJson(
   'closingInMinutes': closingInMinutes,
 };
 
+/// 코트 대기 줄 한 팀 (GET /gyms/{id}/status의 waitingTeams)
+Map<String, dynamic> waitingTeamJson(int gameId, String mode, List<String> teamA, List<String> teamB) => {
+  'gameId': gameId,
+  'mode': mode,
+  'teamA': [
+    for (final (i, n) in teamA.indexed) {'userId': gameId * 10 + i, 'nickname': n},
+  ],
+  'teamB': [
+    for (final (i, n) in teamB.indexed) {'userId': gameId * 10 + 2 + i, 'nickname': n},
+  ],
+};
+
 /// 가짜 서버: 받은 요청을 기록하고, 경로별로 응답한다. 체크인 상태도 흉내 낸다.
 class FakeServer {
   final requests = <http.Request>[];
@@ -80,6 +92,9 @@ class FakeServer {
   Map<String, dynamic>? game;
   int? pendingResultGameId;
   Map<String, dynamic>? lastGame;
+
+  /// 체육관 현황의 코트 대기 줄 (waitingTeamJson)
+  List<Map<String, dynamic>> waitingTeams = [];
 
   /// GET /games/{id} 응답 (gameId → 상세)
   final games = <int, Map<String, dynamic>>{};
@@ -238,6 +253,18 @@ class FakeServer {
           pendingResultGameId = null;
           lastGame = {'gameId': id, 'status': detail['status']};
           return json(200, {'gameId': id, 'status': detail['status']});
+        case ('POST', '/confirm'):
+          final players = [...detail['teamA'] as List, ...detail['teamB'] as List].cast<Map<String, dynamic>>();
+          for (final p in players) {
+            if (p['userId'] == me['userId']) p['teamConfirmed'] = true;
+          }
+          final count = players.where((p) => p['teamConfirmed'] == true).length;
+          return json(200, {'gameId': id, 'status': detail['status'], 'confirmedCount': count});
+        case ('POST', '/leave'):
+          detail['status'] = 'CANCELLED';
+          status = 'RESTING';
+          game = null;
+          return json(204, null);
         case ('POST', '/no-shows'):
           detail['status'] = 'CANCELLED';
           status = 'QUEUED';
@@ -257,7 +284,11 @@ class FakeServer {
         'gymId': statusGymId,
         'checkedInCount': 7,
         'waitingCount': 3,
-        'waitingGames': 1,
+        'waitingGames': waitingTeams.length,
+        'waitingTeams': [
+          for (final t in waitingTeams)
+            if (here) t else {...t, 'teamA': null, 'teamB': null},
+        ],
         'courts': [
           {
             'courtNumber': 1,

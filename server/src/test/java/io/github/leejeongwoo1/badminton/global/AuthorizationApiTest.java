@@ -109,7 +109,9 @@ class AuthorizationApiTest {
                 Arguments.of("DELETE /queue/current", delete("/api/v1/queue/current")),
                 Arguments.of("GET /games/{id}", get("/api/v1/games/1")),
                 Arguments.of("POST /games/{id}/no-shows", post("/api/v1/games/1/no-shows").contentType(MediaType.APPLICATION_JSON).content("{\"userIds\":[1]}")),
-                Arguments.of("POST /games/{id}/result", post("/api/v1/games/1/result").contentType(MediaType.APPLICATION_JSON).content("{\"result\":\"WIN\"}")));
+                Arguments.of("POST /games/{id}/result", post("/api/v1/games/1/result").contentType(MediaType.APPLICATION_JSON).content("{\"result\":\"WIN\"}")),
+                Arguments.of("POST /games/{id}/confirm", post("/api/v1/games/1/confirm")),
+                Arguments.of("POST /games/{id}/leave", post("/api/v1/games/1/leave")));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -170,7 +172,7 @@ class AuthorizationApiTest {
             queueService.enqueue(userId, new QueueRequest(List.of(ANY)));
             users.add(userId);
         }
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long checkInId = checkInService.getCurrent(users.get(0)).checkInId();
         gameId = queueEntryRepository.findFirstByCheckInIdAndStatusOrderByIdDesc(checkInId, QueueEntryStatus.MATCHED)
                 .orElseThrow().getGameId();
@@ -184,6 +186,25 @@ class AuthorizationApiTest {
         mockMvc.perform(get("/api/v1/games/{id}", gameId).header("Authorization", outsider))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("NOT_PARTICIPANT"));
+    }
+
+    @Test
+    void 참가자가_아니면_팀_확인_빠지기_403() throws Exception {
+        mockMvc.perform(post("/api/v1/games/{id}/confirm", gameId).header("Authorization", outsider))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_PARTICIPANT"));
+        mockMvc.perform(post("/api/v1/games/{id}/leave", gameId).header("Authorization", outsider))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("NOT_PARTICIPANT"));
+
+        // 참가자: 이미 4명 확인이 끝난 게임은 다시 눌러도 지금 상태, 게임 중에는 빠질 수 없다
+        mockMvc.perform(post("/api/v1/games/{id}/confirm", gameId).header("Authorization", bearer(players.get(0))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("IN_PROGRESS"))
+                .andExpect(jsonPath("$.confirmedCount").value(4));
+        mockMvc.perform(post("/api/v1/games/{id}/leave", gameId).header("Authorization", bearer(players.get(0))))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_GAME_STATUS"));
     }
 
     @Test

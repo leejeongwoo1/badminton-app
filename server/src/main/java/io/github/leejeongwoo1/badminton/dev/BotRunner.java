@@ -1,5 +1,7 @@
 package io.github.leejeongwoo1.badminton.dev;
 
+import io.github.leejeongwoo1.badminton.matching.TeamService;
+
 import io.github.leejeongwoo1.badminton.game.GameMode;
 import io.github.leejeongwoo1.badminton.game.GameResultService;
 import io.github.leejeongwoo1.badminton.game.GameResult;
@@ -26,6 +28,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * 봇의 "손": 10초마다
+ * 0) 팀이 정해진 뒤 {@code bot.confirm-delay}(기본 5초)가 지난 게임에서 아직 확인 안 한 봇이 "확인했어요"
  * 1) 시작 후 {@code bot.result-delay}(기본 2분)가 지난 게임에서 아직 안 고른 봇이 승패를 고르고(처음 고르면 게임 끝)
  * 2) 휴식 중인 봇을 다시 매칭 대기열에 넣는다.
  * 실제 사용자와 똑같이 GameResultService·QueueService를 거치므로 규칙(잠금·조건부 UPDATE·푸시)이 그대로 적용된다.
@@ -36,15 +39,21 @@ import org.springframework.stereotype.Component;
 public class BotRunner {
 
     private final GameResultService gameResultService;
+    private final TeamService teamService;
     private final QueueService queueService;
     private final BotRegistry registry;
     private final JdbcClient jdbc;
     private final Clock clock;
     private final Duration resultDelay;
+    private final Duration confirmDelay;
 
-    BotRunner(GameResultService gameResultService, QueueService queueService, BotRegistry registry, JdbcClient jdbc,
-              Clock clock, @Value("${bot.result-delay:2m}") Duration resultDelay) {
+    BotRunner(GameResultService gameResultService, TeamService teamService, QueueService queueService,
+              BotRegistry registry, JdbcClient jdbc, Clock clock,
+              @Value("${bot.result-delay:2m}") Duration resultDelay,
+              @Value("${bot.confirm-delay:5s}") Duration confirmDelay) {
         this.gameResultService = gameResultService;
+        this.teamService = teamService;
+        this.confirmDelay = confirmDelay;
         this.queueService = queueService;
         this.registry = registry;
         this.jdbc = jdbc;
@@ -54,8 +63,36 @@ public class BotRunner {
 
     @Scheduled(fixedDelay = 10_000, initialDelay = 10_000)
     public void run() {
+        confirmTeams(clock.instant());
         reportResults(clock.instant());
         requeueResting();
+    }
+
+    /** 팀 확인: 봇은 항상 확인한다 (빠지기 시험은 실제 사용자로) */
+    void confirmTeams(Instant now) {
+        List<Long[]> pending = jdbc.sql("""
+                        select gp.game_id, gp.user_id
+                        from game_players gp
+                        join games g on g.id = gp.game_id
+                        join users u on u.id = gp.user_id
+                        where u.email like :bot
+                          and g.status = 'CONFIRMING'
+                          and g.matched_at <= :cutoff
+                          and gp.team_confirmed_at is null
+                        order by gp.game_id, gp.user_id
+                        """)
+                .param("bot", BotAccounts.EMAIL_LIKE)
+                .param("cutoff", Timestamp.from(now.minus(confirmDelay)))
+                .query((rs, i) -> new Long[]{rs.getLong(1), rs.getLong(2)})
+                .list();
+        for (Long[] bot : pending) {
+            try {
+                teamService.confirm(bot[1], bot[0]);
+                log.info("봇 팀 확인 gameId={} userId={}", bot[0], bot[1]);
+            } catch (BusinessException e) {
+                log.info("봇 팀 확인 건너뜀 gameId={} userId={} ({})", bot[0], bot[1], e.getErrorCode());
+            }
+        }
     }
 
     private record PendingBot(Long gameId, Long userId, Gender gender, Team team) {

@@ -52,46 +52,6 @@ String elapsedLabel(DateTime since, DateTime now) {
   return minutes < 1 ? '방금' : '$minutes분째';
 }
 
-/// 두 팀 (내 팀이 위, "우리 팀" 표시)
-class TeamsView extends StatelessWidget {
-  const TeamsView({super.key, required this.game, required this.myUserId});
-
-  final GameSummary game;
-  final int myUserId;
-
-  @override
-  Widget build(BuildContext context) {
-    final mineIsA = game.isTeamA(myUserId);
-    return Row(
-      spacing: 8,
-      children: [
-        _team(context, '우리 팀', mineIsA ? game.teamA : game.teamB, highlight: true),
-        Text('vs', style: Theme.of(context).textTheme.titleMedium),
-        _team(context, '상대 팀', mineIsA ? game.teamB : game.teamA, highlight: false),
-      ],
-    );
-  }
-
-  Widget _team(BuildContext context, String label, List<Player> team, {required bool highlight}) {
-    final theme = Theme.of(context);
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: highlight ? theme.colorScheme.primaryContainer : theme.colorScheme.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Column(
-          children: [
-            Text(label, style: theme.textTheme.labelMedium),
-            for (final p in team) Text(p.nickname, style: theme.textTheme.titleMedium),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// GET /games/{id}를 읽어 그린다. 부모가 다시 그려질 때마다(푸시·주기적 새로 고침) 다시 읽되,
 /// 읽는 동안에는 이전 내용을 그대로 보여 준다.
 class GameDetailLoader extends StatefulWidget {

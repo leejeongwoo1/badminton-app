@@ -11,7 +11,7 @@ import java.util.List;
  * GET /me/current: 앱 메인 화면을 그리는 데 필요한 것 전부. 해당 없는 항목은 null.
  * - checkIn: 체크인 중일 때
  * - queue: 매칭 대기 중(QUEUED)일 때
- * - game: 코트 대기(MATCHED)·게임 중(PLAYING)일 때 그 게임
+ * - game: 매칭됨(MATCHED: 팀 확인 중·코트 대기)·게임 중(PLAYING)일 때 그 게임 (확인 전에는 다른 3명 숨김)
  * - pendingResultGameId: 승패를 모으는 중(ENDED)인데 내가 아직 안 고른 게임 (앱이 결과 팝업을 띄움)
  * - lastGame: 이번 체크인에서 끝난(승패 모으는 중·확정·무효) 마지막 게임. 결과(MMR) 확인용
  */

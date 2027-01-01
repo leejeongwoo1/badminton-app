@@ -69,7 +69,7 @@ class GameResultServiceTest {
             queueService.enqueue(userId, new QueueRequest(List.of(ANY)));
             users.add(userId);
         }
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long checkInId = checkInService.getCurrent(users.get(0)).checkInId();
         Long id = queueEntryRepository.findFirstByCheckInIdAndStatusOrderByIdDesc(checkInId, QueueEntryStatus.MATCHED)
                 .orElseThrow().getGameId();
@@ -226,7 +226,7 @@ class GameResultServiceTest {
 
         gameId = firstGame;
         gameResultService.report(firstTeamA.get(0), firstGame, GameResult.WIN, startedPlus(15));
-        matchingService.run(gymId);       // 실제로는 커밋 후 MatchingRequestedEvent로 실행
+        fixture.matchAndConfirm(gymId);       // 실제로는 커밋 후 MatchingRequestedEvent로 실행
 
         gameId = secondGame;
         assertThat(game().getStatus()).isEqualTo(GameStatus.IN_PROGRESS);

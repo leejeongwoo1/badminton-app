@@ -134,7 +134,7 @@ class CourtAssignedView extends StatelessWidget {
       Text(label, style: AppTextStyles.statLabel),
       for (final p in team)
         Text(
-          p.userId == myUserId ? '${p.nickname} (나)' : p.nickname,
+          p.userId == myUserId ? '${p.nickname} (나)' : p.nickname ?? '',
           style: TextStyle(
             fontSize: 17,
             fontWeight: p.userId == myUserId ? FontWeight.w800 : FontWeight.w500,

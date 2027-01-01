@@ -7,7 +7,9 @@ import lombok.RequiredArgsConstructor;
 @Getter
 @RequiredArgsConstructor
 public enum PushType {
-    MATCHED_WAITING_COURT("매칭 완료"),
+    TEAM_FORMED("팀 확정"),
+    MATCHED_WAITING_COURT("코트 대기"),
+    MATCH_CANCELLED("매칭 취소"),
     COURT_ASSIGNED("게임 시작"),
     GAME_CANCELLED("다시 매칭 중"),
     GAME_ENDED("게임 끝"),

@@ -120,10 +120,10 @@
             <mxPoint x="530" y="600" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s1_16" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=10;align=left;spacingLeft=6;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;" value="트랜잭션&lt;br&gt;① queue_entries 4건 WAITING → MATCHED&lt;br&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;(4건 모두 바뀌어야 성공, 아니면 롤백)&lt;br&gt;② INSERT game (WAITING_COURT) + game_players&lt;br&gt;③ check_ins 4건 → MATCHED" vertex="1">
+        <mxCell id="s1_16" parent="1" style="shape=note;whiteSpace=wrap;html=1;size=10;align=left;spacingLeft=6;fontSize=11;fillColor=#fff2cc;strokeColor=#d6b656;verticalAlign=top;" value="트랜잭션&lt;br&gt;① queue_entries 4건 WAITING → MATCHED&lt;br&gt;&amp;nbsp;&amp;nbsp;&amp;nbsp;(4건 모두 바뀌어야 성공, 아니면 롤백)&lt;br&gt;② INSERT game (CONFIRMING, 팀 확인 중) + game_players&lt;br&gt;③ check_ins 4건 → MATCHED&lt;br&gt;④ TEAM_FORMED 푸시 → 4명이 3분 안에 POST /games/{id}/confirm (확인 전엔 다른 3명 이름 숨김, 빠지기·시간 초과면 해산)" vertex="1">
           <mxGeometry height="90" width="670" x="510" y="652" as="geometry" />
         </mxCell>
-        <mxCell id="s1_17" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="빈 코트 조회">
+        <mxCell id="s1_17" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="4명 모두 확인 → game WAITING_COURT(team_confirmed_at) → 코트 대기 줄(확인 끝난 순서) 맨 앞부터 빈 코트 조회">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="530" y="766" as="sourcePoint" />
             <mxPoint x="1160" y="766" as="targetPoint" />
@@ -177,7 +177,7 @@
             <mxPoint x="740" y="1098" as="targetPoint" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="s1_26" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="&quot;매칭됐어요, 코트 대기 중&quot;">
+        <mxCell id="s1_26" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="&quot;4명 모두 확인했어요! 코트가 비면 바로 알려드릴게요&quot;">
           <mxGeometry relative="1" as="geometry">
             <mxPoint x="740" y="1132" as="sourcePoint" />
             <mxPoint x="950" y="1132" as="targetPoint" />
@@ -201,7 +201,7 @@
         <mxCell id="s1_31" parent="1" style="shape=umlFrame;whiteSpace=wrap;html=1;pointerEvents=0;width=56;height=22;fontStyle=1;fillColor=none;" value="opt" vertex="1">
           <mxGeometry height="542" width="820" x="435" y="628" as="geometry" />
         </mxCell>
-        <mxCell id="s1_32" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[조건 맞는 4명이 있음]" vertex="1">
+        <mxCell id="s1_32" parent="1" style="text;html=1;align=left;verticalAlign=middle;fontSize=11;fontStyle=2;fontColor=#333333;" value="[조건 맞는 4명이 있음 → 팀 확인 단계를 거쳐]" vertex="1">
           <mxGeometry height="22" width="750" x="497" y="628" as="geometry" />
         </mxCell>
         <mxCell id="s1_33" edge="1" parent="1" style="html=1;verticalAlign=bottom;endArrow=block;endFill=1;fontSize=11;" value="GET /me/current (푸시 받은 뒤)">

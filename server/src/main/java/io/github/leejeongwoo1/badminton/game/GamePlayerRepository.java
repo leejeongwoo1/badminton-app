@@ -24,6 +24,20 @@ public interface GamePlayerRepository extends JpaRepository<GamePlayer, GamePlay
             """)
     long countConfirmedGames(@Param("userId") Long userId);
 
+    /** 팀 확인 (1인 1회: 아직 안 눌렀을 때만 바뀐다) */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update GamePlayer p set p.teamConfirmedAt = :now
+             where p.gameId = :gameId and p.userId = :userId and p.teamConfirmedAt is null
+            """)
+    int confirmTeam(@Param("gameId") Long gameId, @Param("userId") Long userId, @Param("now") Instant now);
+
+    /** 팀을 해산시킨 사람 기록 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update GamePlayer p set p.leftReason = :reason where p.gameId = :gameId and p.userId in :userIds")
+    int markLeft(@Param("gameId") Long gameId, @Param("userIds") Collection<Long> userIds,
+                 @Param("reason") LeaveReason reason);
+
     /** 불참 신고된 참가자 표시 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update GamePlayer p set p.noShow = true where p.gameId = :gameId and p.userId in :userIds")

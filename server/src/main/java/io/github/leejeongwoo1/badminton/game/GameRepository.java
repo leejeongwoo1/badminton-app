@@ -14,8 +14,33 @@ import org.springframework.data.repository.query.Param;
 
 public interface GameRepository extends JpaRepository<Game, Long> {
 
-    /** 코트를 기다리는 게임들, 먼저 매칭된 순서대로 */
+    /** 상태가 status인 게임들, 먼저 매칭된 순서대로 */
     List<Game> findByGymIdAndStatusOrderByMatchedAtAscIdAsc(Long gymId, GameStatus status);
+
+    /** 코트 대기 줄: 4명 확인이 끝난 순서대로 */
+    @Query("""
+            select g from Game g
+             where g.gymId = :gymId and g.status = io.github.leejeongwoo1.badminton.game.GameStatus.WAITING_COURT
+             order by g.teamConfirmedAt, g.id
+            """)
+    List<Game> findCourtQueue(@Param("gymId") Long gymId);
+
+    /** 4명 모두 확인 = 코트 대기 줄에 서기: CONFIRMING → WAITING_COURT */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("""
+            update Game g
+               set g.status = io.github.leejeongwoo1.badminton.game.GameStatus.WAITING_COURT, g.teamConfirmedAt = :now
+             where g.id = :id and g.status = io.github.leejeongwoo1.badminton.game.GameStatus.CONFIRMING
+            """)
+    int joinCourtQueue(@Param("id") Long id, @Param("now") Instant now);
+
+    /** 스케줄러: 팀 확인 중인데 matched_at이 threshold보다 이전인 게임 (확인 시간 초과) */
+    @Query("""
+            select g.id from Game g
+             where g.status = io.github.leejeongwoo1.badminton.game.GameStatus.CONFIRMING and g.matchedAt < :threshold
+             order by g.id
+            """)
+    List<Long> findIdsConfirmingMatchedBefore(@Param("threshold") Instant threshold);
 
     /** 코트를 기다리는 게임이 있는 체육관 (스케줄러용) */
     @Query("select distinct g.gymId from Game g where g.status = :status")
@@ -31,12 +56,13 @@ public interface GameRepository extends JpaRepository<Game, Long> {
             """)
     int start(@Param("id") Long id, @Param("courtId") Long courtId, @Param("now") Instant now);
 
-    /** 게임 해체 (코트 대기 중 참가자 이탈): WAITING_COURT → CANCELLED */
+    /** 팀 해산 (확인 단계·코트 대기 중 참가자 이탈): CONFIRMING·WAITING_COURT → CANCELLED */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
             update Game g
                set g.status = io.github.leejeongwoo1.badminton.game.GameStatus.CANCELLED
-             where g.id = :id and g.status = io.github.leejeongwoo1.badminton.game.GameStatus.WAITING_COURT
+             where g.id = :id and g.status in (io.github.leejeongwoo1.badminton.game.GameStatus.CONFIRMING,
+                                               io.github.leejeongwoo1.badminton.game.GameStatus.WAITING_COURT)
             """)
     int dissolve(@Param("id") Long id);
 

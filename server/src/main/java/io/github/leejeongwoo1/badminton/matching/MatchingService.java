@@ -1,6 +1,5 @@
 package io.github.leejeongwoo1.badminton.matching;
 
-import io.github.leejeongwoo1.badminton.checkin.CheckIn;
 import io.github.leejeongwoo1.badminton.checkin.CheckInRepository;
 import io.github.leejeongwoo1.badminton.checkin.CheckInStatus;
 import io.github.leejeongwoo1.badminton.game.Game;
@@ -10,8 +9,6 @@ import io.github.leejeongwoo1.badminton.game.GamePlayerRepository;
 import io.github.leejeongwoo1.badminton.game.GameRepository;
 import io.github.leejeongwoo1.badminton.game.GameStatus;
 import io.github.leejeongwoo1.badminton.game.Team;
-import io.github.leejeongwoo1.badminton.global.error.BusinessException;
-import io.github.leejeongwoo1.badminton.global.error.ErrorCode;
 import io.github.leejeongwoo1.badminton.gym.Court;
 import io.github.leejeongwoo1.badminton.gym.CourtRepository;
 import io.github.leejeongwoo1.badminton.gym.GymRepository;
@@ -38,8 +35,8 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 체육관 단위 매칭 + 코트 배정 + 게임 해체.
- * 셋 다 체육관 행을 잠그고(GymRepository.lockById) 실행하므로 같은 체육관에서는 한 번에 하나씩만 돈다.
+ * 체육관 단위 매칭 + 코트 배정. (팀 확인·해산은 TeamService)
+ * 체육관 행을 잠그고(GymRepository.lockById) 실행하므로 같은 체육관에서는 한 번에 하나씩만 돈다.
  * 매칭 취소·체크아웃과 겹치는 경우는 조건부 UPDATE의 바뀐 행 수로 알아채고 그 시도만 롤백한다.
  */
 @Slf4j
@@ -97,7 +94,7 @@ public class MatchingService {
         return created;
     }
 
-    /** 체육관 잠금 → 빈 코트 배정 → 게임 1개 매칭 → (매칭됐으면) 바로 코트 배정 */
+    /** 체육관 잠금 → 빈 코트 배정 → 게임 1개 매칭(팀 확인 단계로) */
     private boolean matchOnce(Long gymId) {
         if (gymRepository.lockById(gymId).isEmpty()) {
             return false;
@@ -110,10 +107,8 @@ public class MatchingService {
             return false;
         }
         Long gameId = createGame(gymId, match.get(), now);
-        if (!assignCourts(gymId, now).contains(gameId)) {
-            events.publishEvent(PushEvent.of(playerUserIds(gameId), PushType.MATCHED_WAITING_COURT,
-                    "매칭됐어요! 코트가 비면 알려드릴게요", gameId));
-        }
+        events.publishEvent(PushEvent.of(playerUserIds(gameId), PushType.TEAM_FORMED,
+                "팀이 정해졌어요! 3분 안에 확인해 주세요", gameId));
         return true;
     }
 
@@ -136,7 +131,7 @@ public class MatchingService {
                 .toList();
     }
 
-    /** 매칭 성사: 게임(WAITING_COURT) + 참가자 저장, 대기열 4건 MATCHED, 체크인 4건 MATCHED */
+    /** 매칭 성사: 게임(CONFIRMING) + 참가자 저장, 대기열 4건 MATCHED, 체크인 4건 MATCHED */
     private Long createGame(Long gymId, Match match, Instant now) {
         Game game = gameRepository.saveAndFlush(Game.create(gymId, match.mode(), now));
         match.teamA().forEach(p -> gamePlayerRepository.save(GamePlayer.create(game.getId(), p.userId(), Team.A)));
@@ -157,10 +152,13 @@ public class MatchingService {
         return game.getId();
     }
 
-    /** 코트를 기다리는 게임을 먼저 매칭된 순서대로 빈 코트(번호 순)에 배정 = 게임 시작. 시작된 게임 번호를 돌려준다 */
-    private List<Long> assignCourts(Long gymId, Instant now) {
+    /**
+     * 코트 대기 줄(4명 확인 끝난 순서)의 게임을 빈 코트(번호 순)에 배정 = 게임 시작. 시작된 게임 번호를 돌려준다.
+     * 체육관을 잠근 트랜잭션 안에서 불러야 한다.
+     */
+    List<Long> assignCourts(Long gymId, Instant now) {
         List<Long> started = new ArrayList<>();
-        List<Game> waiting = gameRepository.findByGymIdAndStatusOrderByMatchedAtAscIdAsc(gymId, GameStatus.WAITING_COURT);
+        List<Game> waiting = gameRepository.findCourtQueue(gymId);
         if (waiting.isEmpty()) {
             return started;
         }
@@ -184,37 +182,6 @@ public class MatchingService {
             started.add(gameId);
         }
         return started;
-    }
-
-    /**
-     * 코트 대기(MATCHED) 중 체크아웃 → 게임 해체.
-     * 나간 사람의 대기열 항목은 취소, 나머지 3명은 원래 대기 시작 시각 그대로 다시 대기(QUEUED).
-     * 이미 코트가 배정돼 게임이 시작됐으면 CANNOT_CHECK_OUT.
-     * 체크아웃 트랜잭션 안에서 호출된다 (나간 사람의 체크인 상태 변경은 호출한 쪽에서).
-     */
-    @Transactional
-    public void dissolveForCheckOut(CheckIn checkIn) {
-        gymRepository.lockById(checkIn.getGymId());
-        Long gameId = queueEntryRepository
-                .findFirstByCheckInIdAndStatusOrderByIdDesc(checkIn.getId(), QueueEntryStatus.MATCHED)
-                .map(QueueEntry::getGameId)
-                .orElseThrow(() -> new BusinessException(ErrorCode.CANNOT_CHECK_OUT));
-        if (gameRepository.dissolve(gameId) == 0) {
-            throw new BusinessException(ErrorCode.CANNOT_CHECK_OUT);   // 그 사이 게임이 시작됨
-        }
-        Instant now = clock.instant();
-        queueEntryRepository.cancelMatched(gameId, checkIn.getId(), now);
-        List<Long> others = queueEntryRepository.findByGameId(gameId).stream()
-                .filter(q -> q.getStatus() == QueueEntryStatus.MATCHED)
-                .map(QueueEntry::getCheckInId)
-                .toList();
-        queueEntryRepository.returnToWaiting(gameId);
-        checkInRepository.changeStatus(others, CheckInStatus.MATCHED, CheckInStatus.QUEUED);
-        log.info("게임 해체 gymId={} gameId={} (체크아웃 checkInId={})", checkIn.getGymId(), gameId, checkIn.getId());
-        List<Long> remaining = playerUserIds(gameId).stream().filter(u -> !u.equals(checkIn.getUserId())).toList();
-        events.publishEvent(PushEvent.of(remaining, PushType.GAME_CANCELLED, "참가자가 나가서 다시 매칭할게요", gameId));
-
-        events.publishEvent(new MatchingRequestedEvent(checkIn.getGymId()));
     }
 
     /** 스케줄러용: 매칭 대기자 또는 코트 대기 게임이 있는 체육관 */

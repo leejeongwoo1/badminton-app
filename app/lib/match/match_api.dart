@@ -54,7 +54,7 @@ class MyInfo {
   final bool isAdmin;
 
   /// 화면에 보일 급수 (초심/D/C/B/A)
-  String get gradeLabel => grade == 'BEGINNER' ? '초심' : grade;
+  String get gradeLabel => gradeText(grade);
 
   List<GameMode> get allowedModes => [
     for (final m in GameMode.values)
@@ -62,10 +62,15 @@ class MyInfo {
   ];
 }
 
+/// 화면에 보일 급수 (BEGINNER → 초심)
+String gradeText(String grade) => grade == 'BEGINNER' ? '초심' : grade;
+
 class Player {
   Player.fromJson(Map<String, dynamic> json)
-    : userId = json['userId'] as int,
-      nickname = json['nickname'] as String,
+    : userId = json['userId'] as int?,
+      nickname = json['nickname'] as String?,
+      grade = json['grade'] as String?,
+      teamConfirmed = json['teamConfirmed'] as bool? ?? true,
       noShow = json['noShow'] as bool? ?? false,
       won = switch (json['result']) {
         'WIN' => true,
@@ -75,9 +80,18 @@ class Player {
       mmrBefore = json['mmrBefore'] as int?,
       mmrAfter = json['mmrAfter'] as int?;
 
-  final int userId;
-  final String nickname;
+  /// 팀 확인 중(4명이 다 확인하기 전)에는 나 말고 3명의 userId·nickname·grade가 null (닷지 방지)
+  final int? userId;
+  final String? nickname;
+
+  /// 가입 급수 (BEGINNER/D/C/B/A)
+  final String? grade;
+
+  /// 팀 확인("확인했어요")을 눌렀나
+  final bool teamConfirmed;
   final bool noShow;
+
+  bool get hidden => userId == null;
 
   /// 이 사람이 고른 우리 팀 결과 (이겼어요 true / 졌어요 false, 안 골랐으면 null). 게임 상세에만 있음
   final bool? won;
@@ -95,14 +109,18 @@ class GameSummary {
       status = json['status'] as String,
       courtNumber = json['courtNumber'] as int?,
       startedAt = _time(json['startedAt']),
+      confirmDeadline = _time(json['confirmDeadline']),
       teamA = [for (final p in json['teamA'] as List) Player.fromJson(p as Map<String, dynamic>)],
       teamB = [for (final p in json['teamB'] as List) Player.fromJson(p as Map<String, dynamic>)];
 
   final int gameId;
   final GameMode mode;
 
-  /// games.status (WAITING_COURT / IN_PROGRESS / ENDED / CONFIRMED / VOIDED / CANCELLED)
+  /// games.status (CONFIRMING / WAITING_COURT / IN_PROGRESS / ENDED / CONFIRMED / VOIDED / CANCELLED)
   final String status;
+
+  /// 팀 확인 중(CONFIRMING)에만: 이때까지 4명이 다 확인하지 않으면 해산
+  final DateTime? confirmDeadline;
 
   /// 코트 대기 중이면 null
   final int? courtNumber;
@@ -114,6 +132,17 @@ class GameSummary {
 
   /// 내가 A팀이면 true
   bool isTeamA(int userId) => teamA.any((p) => p.userId == userId);
+
+  /// 우리 팀 (나 먼저)
+  List<Player> myTeam(int userId) {
+    final team = isTeamA(userId) ? teamA : teamB;
+    return [...team.where((p) => p.userId == userId), ...team.where((p) => p.userId != userId)];
+  }
+
+  List<Player> opponents(int userId) => isTeamA(userId) ? teamB : teamA;
+
+  /// 팀 확인을 누른 인원 (0~4)
+  int get confirmedCount => players.where((p) => p.teamConfirmed).length;
 }
 
 /// GET /games/{gameId}
@@ -160,10 +189,12 @@ class CheckInInfo {
   CheckInInfo.fromJson(Map<String, dynamic> json)
     : gymId = json['gymId'] as int,
       gymName = json['gymName'] as String,
-      status = json['status'] as String;
+      status = json['status'] as String,
+      checkedInAt = _time(json['checkedInAt']);
 
   final int gymId;
   final String gymName;
+  final DateTime? checkedInAt;
 
   /// check_ins.status (RESTING / QUEUED / MATCHED / PLAYING)
   final String status;
@@ -204,6 +235,12 @@ class MatchApi {
   Future<void> cancelQueue() => _api.delete('/queue/current');
 
   Future<GameDetail> game(int gameId) async => GameDetail.fromJson((await _api.get('/games/$gameId'))!);
+
+  /// 팀 확인 ("확인했어요"). 4번째 확인이면 코트 대기 줄로 (빈 코트가 있으면 바로 게임 시작)
+  Future<void> confirmTeam(int gameId) => _api.post('/games/$gameId/confirm');
+
+  /// 팀에서 빠지기 (확인 전 "이번엔 빠질게요" / 코트 대기 중 "팀에서 빠지기") → 팀 해산, 나는 휴식
+  Future<void> leaveTeam(int gameId) => _api.post('/games/$gameId/leave');
 
   Future<void> reportNoShow(int gameId, List<int> userIds) =>
       _api.post('/games/$gameId/no-shows', {'userIds': userIds});

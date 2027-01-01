@@ -50,7 +50,10 @@ abstract final class AppTheme {
       ),
       textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(foregroundColor: dark)),
       outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(foregroundColor: dark, side: BorderSide(color: scheme.outline)),
+        style: OutlinedButton.styleFrom(
+          foregroundColor: dark,
+          side: BorderSide(color: scheme.outline),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(textStyle: const TextStyle(fontWeight: FontWeight.w700)),
@@ -59,10 +62,7 @@ abstract final class AppTheme {
         backgroundColor: BrandColors.primary,
         foregroundColor: dark,
       ),
-      progressIndicatorTheme: ProgressIndicatorThemeData(
-        color: dark,
-        linearTrackColor: scheme.surfaceContainerHighest,
-      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(color: dark, linearTrackColor: scheme.surfaceContainerHighest),
       inputDecorationTheme: InputDecorationTheme(
         border: const OutlineInputBorder(),
         focusedBorder: const OutlineInputBorder(borderSide: BorderSide(color: dark, width: 2)),

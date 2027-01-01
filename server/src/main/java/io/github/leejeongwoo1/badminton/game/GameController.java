@@ -1,5 +1,8 @@
 package io.github.leejeongwoo1.badminton.game;
 
+import io.github.leejeongwoo1.badminton.game.dto.TeamConfirmResponse;
+import io.github.leejeongwoo1.badminton.matching.TeamService;
+
 import io.github.leejeongwoo1.badminton.game.dto.GameDetailResponse;
 import io.github.leejeongwoo1.badminton.game.dto.NoShowRequest;
 import io.github.leejeongwoo1.badminton.game.dto.ResultRequest;
@@ -22,11 +25,25 @@ public class GameController {
 
     private final GameResultService gameResultService;
     private final GameQueryService gameQueryService;
+    private final TeamService teamService;
 
     /** GET /api/v1/games/{gameId} : 게임 상세 (참가자만) */
     @GetMapping
     public ResponseEntity<GameDetailResponse> getDetail(@CurrentUserId Long userId, @PathVariable Long gameId) {
         return ResponseEntity.ok(gameQueryService.getDetail(userId, gameId));
+    }
+
+    /** POST /api/v1/games/{gameId}/confirm : 팀 확인 ("확인했어요") */
+    @PostMapping("/confirm")
+    public ResponseEntity<TeamConfirmResponse> confirm(@CurrentUserId Long userId, @PathVariable Long gameId) {
+        return ResponseEntity.ok(teamService.confirm(userId, gameId));
+    }
+
+    /** POST /api/v1/games/{gameId}/leave : 팀에서 빠지기 (확인 전·코트 대기 중) → 팀 해산 */
+    @PostMapping("/leave")
+    public ResponseEntity<Void> leave(@CurrentUserId Long userId, @PathVariable Long gameId) {
+        teamService.leave(userId, gameId);
+        return ResponseEntity.noContent().build();
     }
 
     /** POST /api/v1/games/{gameId}/no-shows : 불참 신고 */

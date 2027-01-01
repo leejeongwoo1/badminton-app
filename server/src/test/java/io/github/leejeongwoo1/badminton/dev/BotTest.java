@@ -147,6 +147,11 @@ class BotTest {
         List<BotResponse> bots = bots(4, BotResultMode.AGREE);
         matchingService.run(gymId);   // 실제로는 커밋 후 MatchingRequestedEvent로 실행
         Long gameId = gameOf(bots.getFirst().userId());
+        assertThat(gameStatus(gameId)).isEqualTo("CONFIRMING");
+
+        botRunner.confirmTeams(clock.instant());   // 아직 확인 지연 전
+        assertThat(gameStatus(gameId)).isEqualTo("CONFIRMING");
+        botRunner.confirmTeams(clock.instant().plusSeconds(10));   // 4명 확인 → 빈 코트로 바로 시작
         assertThat(gameStatus(gameId)).isEqualTo("IN_PROGRESS");
 
         botRunner.reportResults(clock.instant());   // 아직 지연 전
@@ -167,7 +172,7 @@ class BotTest {
         Long human = fixture.checkedIn(gymId, Gender.FEMALE, Grade.C);
         queueService.enqueue(human, new QueueRequest(List.of(GameMode.ANY)));
         bots(3, BotResultMode.AGREE);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = gameOf(human);
         Team humanTeam = jdbc.sql("select team from game_players where game_id = :g and user_id = :u")
                 .param("g", gameId).param("u", human).query((rs, i) -> Team.valueOf(rs.getString(1))).single();
@@ -182,7 +187,7 @@ class BotTest {
     @Test
     void RANDOM_봇은_각자_무작위로_고른다() {
         List<BotResponse> bots = bots(4, BotResultMode.RANDOM);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = gameOf(bots.getFirst().userId());
 
         botRunner.reportResults(afterDelay());
@@ -194,7 +199,7 @@ class BotTest {
     @Test
     void NONE_봇은_고르지_않는다() {
         List<BotResponse> bots = bots(4, BotResultMode.NONE);
-        matchingService.run(gymId);
+        fixture.matchAndConfirm(gymId);
         Long gameId = gameOf(bots.getFirst().userId());
 
         botRunner.reportResults(afterDelay());
@@ -206,7 +211,7 @@ class BotTest {
     @Test
     void 봇_내보내기는_대기_중인_봇만_체크아웃하고_게임_중인_봇은_건너뛴다() {
         List<BotResponse> playing = bots(4, BotResultMode.NONE);
-        matchingService.run(gymId);           // 코트 1개 → 4명 게임 중
+        fixture.matchAndConfirm(gymId);           // 코트 1개 → 4명 게임 중
         List<BotResponse> waiting = bots(2, BotResultMode.NONE);
 
         BotRemoveResponse result = botService.removeAll(gymId);

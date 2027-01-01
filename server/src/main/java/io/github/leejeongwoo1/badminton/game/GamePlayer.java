@@ -33,6 +33,13 @@ public class GamePlayer {
     @Column(name = "is_no_show", nullable = false)
     private boolean noShow;
 
+    /** 팀 확인("확인했어요")을 누른 시각 (안 눌렀으면 null) */
+    private Instant teamConfirmedAt;
+
+    /** 이 사람 때문에 팀이 해산됐으면 그 이유 (빠지기·확인 시간 초과·체크아웃) */
+    @Enumerated(EnumType.STRING)
+    private LeaveReason leftReason;
+
     private Integer mmrBefore;   // 결과 확정 때 채움
     private Integer mmrAfter;
 
